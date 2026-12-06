@@ -4,6 +4,9 @@
 using CommunityToolkit.WinUI;
 using Files.App.Controls;
 using Files.App.Helpers.ContextFlyouts;
+using Files.App.Services.Conversion;
+using Files.App.Services.TextEditor;
+using Microsoft.Extensions.Logging;
 using Files.App.UserControls.Menus;
 using Files.App.ViewModels.Layouts;
 using Microsoft.UI.Xaml;
@@ -691,6 +694,7 @@ namespace Files.App.Views.Layouts
 				var items = ContentPageContextFlyoutFactory.GetItemContextCommandsWithoutShellItems(currentInstanceViewModel: instanceViewModel, selectedItems: selectedItems, selectedItemsPropertiesViewModel: SelectedItemsPropertiesViewModel, commandsViewModel: commandsViewModel, shiftPressed: shiftPressed, itemViewModel: null);
 				var host = ItemContextFlyoutHost;
 				host.Build(items);
+				AddConversionMenu(host, selectedItems);
 
 				// Edit tags: a submenu of the available tags (FileTagsContextMenu is a standalone MenuFlyout that
 				// can't be nested, so build the tag toggles directly).
@@ -756,6 +760,193 @@ namespace Files.App.Views.Layouts
 			}
 		}
 
+		private void AddConversionMenu(FastContextFlyout host, IReadOnlyList<ListedItem> selectedItems)
+		{
+			var sourcePaths = selectedItems
+				.Select(item => item.ItemPath)
+				.Where(path => !string.IsNullOrWhiteSpace(path) && File.Exists(path))
+				.Select(path => path!)
+				.Distinct(StringComparer.OrdinalIgnoreCase)
+				.ToArray();
+			if (sourcePaths.Length == 0)
+				return;
+
+			var providers = FileConversionService.GetAvailableProviders(sourcePaths);
+			var editablePaths = sourcePaths.Where(TextFileEditorService.IsSupported).ToArray();
+			var editablePath = editablePaths.Length == 1 ? editablePaths[0] : null;
+			if (providers.Count == 0 && editablePath is null)
+				return;
+
+			if (editablePath is not null)
+			{
+				var editItem = new MenuFlyoutItem
+				{
+					Text = Strings.EditTextFile.GetLocalizedResource(),
+					Icon = new SymbolIcon(Symbol.Edit),
+				};
+				editItem.Click += async (_, _) => await EditTextFileAsync(editablePath);
+				host.AddSeparatorIfNeeded();
+				host.Items.Add(editItem);
+			}
+
+			if (providers.Count == 0)
+				return;
+
+			var consystoMenu = new MenuFlyoutSubItem
+			{
+				Text = "Consysto",
+				Icon = new BitmapIcon
+				{
+					UriSource = new Uri("ms-appx:///Assets/AppTiles/Dev/Square44x44Logo.targetsize-16.png"),
+					ShowAsMonochrome = false,
+				},
+			};
+			var convertToMenu = new MenuFlyoutSubItem
+			{
+				Text = Strings.ConvertTo.GetLocalizedResource(),
+			};
+			foreach (var provider in providers)
+			{
+				var menuItem = new MenuFlyoutItem { Text = provider.DisplayName };
+				menuItem.Click += async (_, _) => await ExecuteConversionAsync(provider, sourcePaths);
+				convertToMenu.Items.Add(menuItem);
+			}
+			consystoMenu.Items.Add(convertToMenu);
+
+			host.AddSeparatorIfNeeded();
+			host.Items.Add(consystoMenu);
+		}
+
+		private async Task EditTextFileAsync(string path)
+		{
+			TextFileDocument document;
+			try
+			{
+				document = await TextFileEditorService.LoadAsync(path);
+			}
+			catch (Exception error)
+			{
+				App.Logger.LogError(error, "Could not open text file for editing.");
+				await ShowTextEditorErrorAsync(error.Message);
+				return;
+			}
+
+			var editor = new TextBox
+			{
+				Text = document.Text,
+				AcceptsReturn = true,
+				TextWrapping = TextWrapping.NoWrap,
+				MinWidth = 720,
+				MinHeight = 460,
+				MaxHeight = 620,
+				FontFamily = new FontFamily("Consolas"),
+			};
+			editor.KeyDown += (_, args) =>
+			{
+				if (args.Key != Windows.System.VirtualKey.Tab)
+					return;
+
+				var selectionStart = editor.SelectionStart;
+				var selectionLength = editor.SelectionLength;
+				editor.Text = editor.Text.Remove(selectionStart, selectionLength).Insert(selectionStart, "\t");
+				editor.SelectionStart = selectionStart + 1;
+				editor.SelectionLength = 0;
+				args.Handled = true;
+			};
+
+			var errorText = new TextBlock
+			{
+				Visibility = Visibility.Collapsed,
+				TextWrapping = TextWrapping.Wrap,
+			};
+			var content = new StackPanel { Spacing = 8 };
+			content.Children.Add(errorText);
+			content.Children.Add(editor);
+
+			var dialog = new ContentDialog
+			{
+				Title = Strings.EditTextFile.GetLocalizedResource(),
+				Content = content,
+				PrimaryButtonText = Strings.Save.GetLocalizedResource(),
+				SecondaryButtonText = Strings.Cancel.GetLocalizedResource(),
+				DefaultButton = ContentDialogButton.Primary,
+				XamlRoot = XamlRoot,
+				MinWidth = 760,
+				MaxWidth = 1000,
+				MaxHeight = 820,
+			};
+			dialog.PrimaryButtonClick += async (_, args) =>
+			{
+				var deferral = args.GetDeferral();
+				args.Cancel = true;
+				try
+				{
+					await TextFileEditorService.SaveAsync(path, editor.Text, document);
+					errorText.Visibility = Visibility.Collapsed;
+					args.Cancel = false;
+				}
+				catch (Exception error)
+				{
+					App.Logger.LogError(error, "Could not save edited text file.");
+					errorText.Text = error is TextFileChangedException
+						? Strings.TextFileChangedOnDisk.GetLocalizedResource()
+						: error.Message;
+					errorText.Visibility = Visibility.Visible;
+				}
+				finally
+				{
+					deferral.Complete();
+				}
+			};
+
+			await dialog.TryShowAsync();
+		}
+
+		private async Task ShowTextEditorErrorAsync(string message)
+		{
+			var dialog = new ContentDialog
+			{
+				Title = Strings.ConversionFailed.GetLocalizedResource(),
+				Content = message,
+				CloseButtonText = Strings.OK.GetLocalizedResource(),
+				XamlRoot = XamlRoot,
+			};
+			await dialog.TryShowAsync();
+		}
+
+		private async Task ExecuteConversionAsync(IFileConversionProvider provider, IReadOnlyList<string> sourcePaths)
+		{
+			try
+			{
+				var results = await provider.ConvertAsync(sourcePaths);
+				var succeeded = results.Count(result => result.Succeeded);
+				var lines = results.Select(result => result.Succeeded
+					? $"{Path.GetFileName(result.SourcePath)} -> {Path.GetFileName(result.OutputPath)}"
+					: $"{Path.GetFileName(result.SourcePath)}: {result.Error}");
+				var dialog = new ContentDialog
+				{
+					Title = succeeded == results.Count
+						? Strings.ConversionCompleted.GetLocalizedResource()
+					: Strings.ConversionCompletedWithErrors.GetLocalizedResource(),
+					Content = string.Join(Environment.NewLine, lines),
+					CloseButtonText = Strings.OK.GetLocalizedResource(),
+					XamlRoot = XamlRoot,
+				};
+				await dialog.TryShowAsync();
+			}
+			catch (Exception error)
+			{
+				App.Logger.LogError(error, "File conversion failed.");
+				var dialog = new ContentDialog
+				{
+					Title = Strings.ConversionFailed.GetLocalizedResource(),
+					Content = error.Message,
+					CloseButtonText = Strings.OK.GetLocalizedResource(),
+					XamlRoot = XamlRoot,
+				};
+				await dialog.TryShowAsync();
+			}
+		}
 		[DynamicWindowsRuntimeCast(typeof(Style))]
 		[DynamicWindowsRuntimeCast(typeof(Geometry))]
 		[DynamicWindowsRuntimeCast(typeof(ToggleMenuFlyoutItem))]

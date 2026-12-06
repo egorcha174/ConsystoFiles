@@ -1,6 +1,7 @@
 // Copyright (c) Files Community
 // Licensed under the MIT License.
 
+using CommunityToolkit.WinUI;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Input;
@@ -87,6 +88,12 @@ namespace Files.App.Views.Shells
 
 			StatusBar.StatusBarViewModel = contentPage?.StatusBarViewModel;
 			StatusBar.SelectedItemsPropertiesViewModel = contentPage?.SelectedItemsPropertiesViewModel;
+			StatusBar.ShowThumbnailSizeControl = contentPage is Files.App.Views.Layouts.GridLayoutPage gridPage
+				&& gridPage.FolderSettings?.LayoutMode == Files.App.Data.Enums.FolderLayoutModes.GridView;
+
+			// Keep the operations button in the active status row, outside the crowded title bar.
+			var navigationToolbar = (MainWindow.Instance.Content as Frame)?.FindDescendant<Files.App.UserControls.NavigationToolbar>();
+			navigationToolbar?.MoveStatusCenterButtonTo(StatusBar.StatusCenterHost);
 
 			// The view model's own triggers can all fire before this page's content is
 			// assigned (e.g. restoring a session inside an archive), so re-evaluate the

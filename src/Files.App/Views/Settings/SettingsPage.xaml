@@ -1,4 +1,4 @@
-<!--  Copyright (c) Files Community. SPDX-License-Identifier: MPL-2.0  -->
+﻿<!--  Copyright (c) Files Community. SPDX-License-Identifier: MPL-2.0  -->
 <Page
 	x:Class="Files.App.Views.SettingsPage"
 	xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
@@ -100,6 +100,57 @@
 					</Grid>
 				</ScrollViewer>
 			</controls:SidebarView.InnerContent>
+
+			<controls:SidebarView.Footer>
+				<StackPanel Padding="12,10,12,14" Spacing="8">
+					<TextBlock
+						Foreground="{ThemeResource TextFillColorTertiaryBrush}"
+						FontSize="11"
+						FontWeight="SemiBold"
+						Text="{helpers:ResourceString Name=ConsystoSocialHeading}" />
+					<TextBlock
+						Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+						FontSize="11"
+						TextWrapping="Wrap"
+						Text="{helpers:ResourceString Name=ConsystoSocialDescription}" />
+					<Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,6"
+						Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+						BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8"
+						Click="SocialChannel_Click" Tag="https://t.me/print3d_lasercut">
+						<StackPanel Orientation="Horizontal" Spacing="9">
+							<FontIcon Glyph="&#xE724;" FontSize="15" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+							<TextBlock Text="Telegram" FontSize="12" VerticalAlignment="Center" />
+						</StackPanel>
+					</Button>
+					<Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,6"
+						Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+						BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8"
+						Click="SocialChannel_Click" Tag="https://max.ru/channel_designerday">
+						<StackPanel Orientation="Horizontal" Spacing="9">
+							<FontIcon Glyph="&#xE8BD;" FontSize="15" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+							<TextBlock Text="MAX" FontSize="12" VerticalAlignment="Center" />
+						</StackPanel>
+					</Button>
+					<Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,6"
+						Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+						BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8"
+						Click="SocialChannel_Click" Tag="https://www.youtube.com/@Consysto">
+						<StackPanel Orientation="Horizontal" Spacing="9">
+							<FontIcon Glyph="&#xE768;" FontSize="15" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+							<TextBlock Text="YouTube" FontSize="12" VerticalAlignment="Center" />
+						</StackPanel>
+					</Button>
+					<Button HorizontalAlignment="Stretch" HorizontalContentAlignment="Left" Padding="8,6"
+						Background="{ThemeResource CardBackgroundFillColorDefaultBrush}"
+						BorderBrush="{ThemeResource CardStrokeColorDefaultBrush}" BorderThickness="1" CornerRadius="8"
+						Click="SocialChannel_Click" Tag="https://www.instagram.com/egorchayka/">
+						<StackPanel Orientation="Horizontal" Spacing="9">
+							<FontIcon Glyph="&#xE91B;" FontSize="15" Foreground="{ThemeResource TextFillColorSecondaryBrush}" />
+							<TextBlock Text="Instagram" FontSize="12" VerticalAlignment="Center" />
+						</StackPanel>
+					</Button>
+				</StackPanel>
+			</controls:SidebarView.Footer>
 
 		</controls:SidebarView>
 

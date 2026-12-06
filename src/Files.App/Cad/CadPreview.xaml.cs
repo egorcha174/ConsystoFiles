@@ -1,8 +1,11 @@
 // Consysto fork: CAD preview for the info pane.
 
 using Consysto.CadPreview.WinUI;
+using Consysto.CadPreview.Annotations;
+using Files.App.Helpers;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.Extensions.Logging;
 
 namespace Files.App.Cad
 {
@@ -15,7 +18,12 @@ namespace Files.App.Cad
 
 			// Geometry gets an interactive view; files we cannot draw (DWG solids, Inventor, sliced 3MF) show their embedded image.
 			if (model.Drawing is not null)
-				Host.Children.Add(new CadDrawingView { Drawing = model.Drawing, MeasureText = MeasureText() });
+			{
+				var drawingView = new CadDrawingView { Drawing = model.Drawing, MeasureText = MeasureText() };
+				drawingView.AnnotationsChanged += DrawingView_AnnotationsChanged;
+				Host.Children.Add(drawingView);
+				_ = LoadAnnotationsAsync(drawingView);
+			}
 			else if (model.Mesh is not null)
 				ShowMesh(model.Mesh);
 
@@ -29,10 +37,78 @@ namespace Files.App.Cad
 			PropertiesList.Visibility = Visibility.Collapsed;
 		}
 
+		private async Task LoadAnnotationsAsync(CadDrawingView drawingView)
+		{
+			try
+			{
+				var path = ViewModel.Item.ItemPath;
+				if (string.IsNullOrWhiteSpace(path))
+					return;
+				var document = await DimensionAnnotationStore.LoadAsync(path);
+				drawingView.AnnotationDocument = document;
+			}
+			catch (Exception ex)
+			{
+				App.Logger.LogWarning(ex, "Could not load saved CAD dimensions for {Path}", ViewModel.Item.ItemPath);
+			}
+		}
+
+		private async void DrawingView_AnnotationsChanged(DimensionAnnotationDocument document)
+		{
+			try
+			{
+				var path = ViewModel.Item.ItemPath;
+				if (string.IsNullOrWhiteSpace(path))
+					return;
+				var fullPath = SystemIO.Path.GetFullPath(path);
+				await DimensionAnnotationStore.SaveAsync(fullPath, document with { SourceIdentity = fullPath });
+				var thumbnail = await CadThumbnailService.GetThumbnailAsync(fullPath, 256);
+				if (thumbnail is not null)
+					ViewModel.Item.FileImage = await thumbnail.ToBitmapAsync(256);
+			}
+			catch (Exception ex)
+			{
+				App.Logger.LogError(ex, "Could not save CAD dimensions for {Path}", ViewModel.Item.ItemPath);
+			}
+		}
+
 		private void ShowMesh(Consysto.CadPreview.Mesh.Mesh3D mesh)
 		{
 			StoredPicture.Visibility = Visibility.Collapsed;
-			Host.Children.Add(new CadMeshView { Mesh = mesh, MeasureText = MeasureText() });
+			var meshView = new CadMeshView { Mesh = mesh, MeasureText = MeasureText() };
+			meshView.AnnotationsChanged += MeshView_AnnotationsChanged;
+			Host.Children.Add(meshView);
+			_ = LoadMeshAnnotationsAsync(meshView);
+		}
+
+		private async Task LoadMeshAnnotationsAsync(CadMeshView meshView)
+		{
+			try
+			{
+				var path = ViewModel.Item.ItemPath;
+				if (!string.IsNullOrWhiteSpace(path))
+					meshView.AnnotationDocument = await DimensionAnnotationStore.LoadAsync(path);
+			}
+			catch (Exception ex)
+			{
+				App.Logger.LogWarning(ex, "Could not load saved 3D CAD dimensions for {Path}", ViewModel.Item.ItemPath);
+			}
+		}
+
+		private async void MeshView_AnnotationsChanged(DimensionAnnotationDocument document)
+		{
+			try
+			{
+				var path = ViewModel.Item.ItemPath;
+				if (string.IsNullOrWhiteSpace(path))
+					return;
+				var fullPath = SystemIO.Path.GetFullPath(path);
+				await DimensionAnnotationStore.SaveAsync(fullPath, document with { SourceIdentity = fullPath });
+			}
+			catch (Exception ex)
+			{
+				App.Logger.LogError(ex, "Could not save 3D CAD dimensions for {Path}", ViewModel.Item.ItemPath);
+			}
 		}
 
 		// The saved picture was shown while the shape was built; now the shape takes its place

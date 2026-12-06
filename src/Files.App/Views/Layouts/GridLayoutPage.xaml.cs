@@ -2,6 +2,11 @@
 // Licensed under the MIT License.
 
 using CommunityToolkit.WinUI;
+using Consysto.CadPreview;
+using Consysto.CadPreview.Annotations;
+using Consysto.CadPreview.Drawing;
+using Files.App.Cad;
+using Files.App.Helpers;
 using Files.App.UserControls.Selection;
 using Microsoft.Extensions.Logging;
 using Microsoft.UI.Input;
@@ -51,6 +56,7 @@ namespace Files.App.Views.Layouts
 		private (FolderLayoutModes? Layout, ListViewSizeKind List, CardsViewSizeKind Cards, GridViewSizeKind Grid)? itemContainerLayout;
 
 		private volatile bool shouldSetVerticalScrollMode;
+		private int dimensionRefreshGeneration;
 
 		// Properties
 
@@ -235,8 +241,9 @@ namespace Files.App.Views.Layouts
 		{
 			if (eventArgs.Parameter is NavigationArguments navArgs)
 				navArgs.FocusOnNavigation = true;
-
-			base.OnNavigatedTo(eventArgs);
+		base.OnNavigatedTo(eventArgs);
+		CadThumbnailService.DimensionsVisibilityChanged -= CadThumbnailService_DimensionsVisibilityChanged;
+		CadThumbnailService.DimensionsVisibilityChanged += CadThumbnailService_DimensionsVisibilityChanged;
 
 			var parentShellPage = ParentShellPageInstance
 				?? throw new InvalidOperationException("The grid layout must be associated with a shell page.");
@@ -255,6 +262,7 @@ namespace Files.App.Views.Layouts
 			SetItemContainerStyle();
 			FileList.ItemsSource ??= shellViewModel.FilesAndFolders;
 			UpdateGalleryLayout();
+		UpdateStatusThumbnailSliderVisibility();
 
 			var parameters = (NavigationArguments)eventArgs.Parameter;
 			if (parameters.IsLayoutSwitch)
@@ -263,7 +271,9 @@ namespace Files.App.Views.Layouts
 
 		protected override void OnNavigatingFrom(NavigatingCancelEventArgs e)
 		{
-			base.OnNavigatingFrom(e);
+		CadThumbnailService.DimensionsVisibilityChanged -= CadThumbnailService_DimensionsVisibilityChanged;
+		Interlocked.Increment(ref dimensionRefreshGeneration);
+		base.OnNavigatingFrom(e);
 
 			ClearGalleryPreview();
 
@@ -275,6 +285,8 @@ namespace Files.App.Views.Layouts
 
 		public override void Dispose()
 		{
+		CadThumbnailService.DimensionsVisibilityChanged -= CadThumbnailService_DimensionsVisibilityChanged;
+		Interlocked.Increment(ref dimensionRefreshGeneration);
 			Bindings.StopTracking();
 			if (FolderSettings is not null)
 				FolderSettings.LayoutModeChangeRequested -= FolderSettings_LayoutModeChangeRequested;
@@ -282,7 +294,49 @@ namespace Files.App.Views.Layouts
 			UserSettingsService.LayoutSettingsService.PropertyChanged -= LayoutSettingsService_PropertyChanged;
 			base.Dispose();
 		}
+		private void UpdateStatusThumbnailSliderVisibility()
+		{
+			var statusBar = (MainWindow.Instance.Content as Frame)?.FindDescendant<Files.App.UserControls.StatusBar>();
+			if (statusBar is not null)
+				statusBar.ShowThumbnailSizeControl = FolderSettings?.LayoutMode == FolderLayoutModes.GridView;
+		}
+		private async void CadThumbnailService_DimensionsVisibilityChanged(object? sender, EventArgs e)
+		{
+			if (FolderSettings?.LayoutMode is not (FolderLayoutModes.GridView or FolderLayoutModes.GalleryView))
+				return;
 
+			int generation = Interlocked.Increment(ref dimensionRefreshGeneration);
+			var (first, last) = GetVisibleIndexRange();
+			if (first < 0 || last < first)
+				return;
+
+			uint size = (uint)Math.Max(48, GridViewIconSize);
+			int endIndex = Math.Min(last, first + 119);
+			for (int index = first; index <= endIndex; index++)
+			{
+				if (generation != Volatile.Read(ref dimensionRefreshGeneration))
+					return;
+
+				if (FileList.Items[index] is not ListedItem item || item.IsFolder
+					|| !CadThumbnailService.IsDimensionSupported(SystemIO.Path.GetExtension(item.ItemPath)))
+					continue;
+
+				try
+				{
+					var png = await CadThumbnailService.GetThumbnailAsync(item.ItemPath!, size);
+					if (png is null || generation != Volatile.Read(ref dimensionRefreshGeneration))
+						continue;
+
+					var bitmap = await png.ToBitmapAsync();
+					if (bitmap is not null && generation == Volatile.Read(ref dimensionRefreshGeneration))
+						item.FileImage = bitmap;
+				}
+				catch (Exception ex)
+				{
+					App.Logger.LogDebug(ex, "Could not refresh CAD thumbnail dimensions for {Path}", item.ItemPath);
+				}
+			}
+		}
 		private void LayoutSettingsService_PropertyChanged(object? sender, PropertyChangedEventArgs e)
 		{
 			// Get current scroll position
@@ -319,6 +373,7 @@ namespace Files.App.Views.Layouts
 
 		private void FolderSettings_LayoutModeChangeRequested(object? sender, LayoutModeEventArgs e)
 		{
+		UpdateStatusThumbnailSliderVisibility();
 			var folderSettings = FolderSettings
 				?? throw new InvalidOperationException("The grid layout does not have folder settings.");
 
@@ -339,6 +394,7 @@ namespace Files.App.Views.Layouts
 				NotifyPropertyChanged(nameof(ItemWidthGridView));
 				NotifyPropertyChanged(nameof(GridViewIconSize));
 				UpdateGalleryLayout();
+				UpdateStatusThumbnailSliderVisibility();
 
 				if (preservedSelection is { Count: > 0 })
 				{
@@ -910,12 +966,11 @@ namespace Files.App.Views.Layouts
 				UpdateCheckboxVisibility(container, checkbox?.IsPointerOver ?? false);
 			}
 		}
-
 		[DynamicWindowsRuntimeCast(typeof(Grid))]
 		[DynamicWindowsRuntimeCast(typeof(GridViewItem))]
 		private void Grid_Loaded(object sender, RoutedEventArgs e)
 		{
-			// This is the best way I could find to set the context flyout, as doing it in the styles isn't possible
+// This is the best way I could find to set the context flyout, as doing it in the styles isn't possible
 			// because you can't use bindings in the setters
 			DependencyObject item = VisualTreeHelper.GetParent(sender as Grid);
 

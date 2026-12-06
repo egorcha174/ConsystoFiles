@@ -59,10 +59,45 @@ if (-not $Version) {
 
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
+# Visual Studio 18 installations may expose MSBuild without the legacy vswhere component registration.
+if (-not $msbuild) {
+    $vsRoot = Join-Path $env:ProgramFiles 'Microsoft Visual Studio'
+    if (Test-Path -LiteralPath $vsRoot) {
+        $msbuild = Get-ChildItem $vsRoot -Filter 'MSBuild.exe' -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -like '*\MSBuild\Current\Bin\MSBuild.exe' } |
+            Select-Object -First 1 -ExpandProperty FullName
+    }
+}
 if (-not $msbuild) { throw 'MSBuild из Visual Studio не найден.' }
 
 # Компоновщик Native AOT ищет vswhere.exe в PATH (на агентах CI он там есть)
 $env:PATH = (Split-Path $vswhere) + ';' + $env:PATH
+
+# Native AOT and the C++ launcher need the MSVC linker and Windows SDK environment.
+$vcvars = $null
+$vsInstall = & $vswhere -latest -requires Microsoft.Component.MSBuild -property installationPath | Select-Object -First 1
+if ($vsInstall) { $vcvars = Join-Path $vsInstall 'VC\Auxiliary\Build\vcvars64.bat' }
+if (-not $vcvars -or -not (Test-Path -LiteralPath $vcvars)) {
+    $vsRoot = Join-Path $env:ProgramFiles 'Microsoft Visual Studio'
+    if (Test-Path -LiteralPath $vsRoot) {
+        $vcvars = Get-ChildItem $vsRoot -Filter 'vcvars64.bat' -Recurse -ErrorAction SilentlyContinue |
+            Where-Object { $_.FullName -like '*\VC\Auxiliary\Build\vcvars64.bat' } |
+            Sort-Object FullName -Descending |
+            Select-Object -First 1 -ExpandProperty FullName
+    }
+}
+if ($vcvars -and (Test-Path -LiteralPath $vcvars)) {
+    $vcEnvironment = & $env:ComSpec /d /c ('call "' + $vcvars + '" >nul && set')
+    if ($LASTEXITCODE -ne 0) { throw 'Не удалось инициализировать среду MSVC x64 (vcvars64.bat).' }
+    foreach ($entry in $vcEnvironment) {
+        if ($entry -match '^([^=]+)=(.*)$' -and $Matches[1] -in @('PATH', 'INCLUDE', 'LIB', 'LIBPATH', 'VCToolsInstallDir', 'VCToolsVersion', 'VCINSTALLDIR', 'WindowsSdkDir', 'WindowsSDKVersion', 'UniversalCRTSdkDir', 'UCRTVersion')) {
+            $name = $Matches[1]
+            $value = $Matches[2]
+            Set-Item -Path ("Env:" + $name) -Value $value
+        }
+    }
+    if (-not (Get-Command link.exe -ErrorAction SilentlyContinue)) { throw 'После vcvars64.bat линкер link.exe всё ещё не найден.' }
+}
 
 $certificate = $null
 if (-not $Unsigned) {
@@ -157,7 +192,7 @@ $arguments = @(
     '-p:Platform=x64', '-p:Configuration=Release',
     "-p:AppxPackageDir=$packageDirectory\",
     '-p:AppxBundle=Never', '-p:GenerateAppxPackageOnBuild=true', "-p:UapAppxPackageBuildMode=$(if ($Store) { 'StoreUpload' } else { 'SideloadOnly' })",
-    '-p:RestorePackagesConfig=true', '-v:quiet', '-clp:ErrorsOnly', '-nologo',
+    '-p:RestorePackagesConfig=true', '-p:IlcUseEnvironmentalTools=true', '-v:quiet', '-clp:ErrorsOnly', '-nologo',
     "-p:ConsystoParasolid=$(if ($WithParasolid) { 'true' } else { 'false' })"
 )
 if ($Unsigned) {

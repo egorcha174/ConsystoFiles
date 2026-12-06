@@ -1,4 +1,4 @@
-﻿// Copyright (c) Files Community
+// Copyright (c) Files Community
 // Licensed under the MIT License.
 
 using CommunityToolkit.WinUI;
@@ -61,6 +61,13 @@ namespace Files.App.Views
 				FlowDirection = FlowDirection.RightToLeft;
 			}
 
+			if (VisualStyle.IsMac)
+				TitleBarToolbarRow.Margin = new(96, 0, 8, 0);
+
+			// Always anchor the toolbar to the full window grid, regardless of the active visual style.
+			Grid.SetColumn(TitleBarToolbarRow, 0);
+			Grid.SetColumnSpan(TitleBarToolbarRow, 2);
+
 			ViewModel.PropertyChanged += ViewModel_PropertyChanged;
 			UserSettingsService.OnSettingChangedEvent += UserSettingsService_OnSettingChangedEvent;
 			ContentPageContext.PropertyChanged += ContentPageContext_PropertyChanged;
@@ -72,11 +79,13 @@ namespace Files.App.Views
 			App.AppModel.PropertyChanged += AppModel_PropertyChanged;
 
 			ApplySidebarWidthState();
+			AddressBarColumn.Width = new GridLength(UserSettingsService.AppearanceSettingsService.NavigationToolbarWidth);
 
 			// Realize the navigation controls before the first measure pass.
 			FindName(nameof(InnerNavigationToolbar));
 			FindName(nameof(TabControl));
 			FindName(nameof(NavToolbar));
+			NavToolbar.AddressBarHostGrid = TitleBarToolbarRow;
 			// Consysto fork: the Windows 11 look shows the system caption buttons instead of the traffic lights
 			if (!VisualStyle.IsMac)
 			{
@@ -86,13 +95,11 @@ namespace Files.App.Views
 				// the window commands follow the toolbar instead of waiting at the caption buttons
 				Grid.SetColumn(TitleBarToolbarRow, 0);
 				Grid.SetColumnSpan(TitleBarToolbarRow, 2);
-				TitleBarToolbarRow.Margin = new(12, 0, 8, 0);
-				TitleBarToolbarRow.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);
-				TitleBarToolbarRow.ColumnDefinitions[1].Width = GridLength.Auto;
+				TitleBarToolbarRow.Margin = new(0, 0, 8, 0);
 			}
 
 			TitleBarDragSurface.SizeChanged += TitleBarElement_SizeChanged;
-			// Deferred: reordering a tab removes and re-inserts it, and hiding the strip in between (two tabs → one) kills the drag.
+			// Deferred: reordering a tab removes and re-inserts it, and hiding the strip in between (two tabs > one) kills the drag.
 			MainPageViewModel.AppInstances.CollectionChanged += (_, _) => DispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, UpdateTabStripVisibility);
 		}
 
@@ -120,7 +127,6 @@ namespace Files.App.Views
 					TabControl.IsHitTestVisible = false;
 				}
 			}
-			NewTabToolbarButton.Visibility = hasSeveralTabs ? Visibility.Collapsed : Visibility.Visible;
 		}
 
 		private void NumberedTabKeyboardAccelerator_Invoked(KeyboardAccelerator sender, KeyboardAcceleratorInvokedEventArgs e)
@@ -191,8 +197,10 @@ namespace Files.App.Views
 			var passthrough = new List<RectInt32>();
 			AddPassthrough(WindowButtons);
 			AddPassthrough(NavToolbar);
-			AddPassthrough(InnerNavigationToolbar);
-			AddPassthrough(WindowCommandButtons);
+			AddPassthrough(NavToolbar?.AddressBarResizeHandleElement);
+			if (InnerNavigationToolbar is not null)
+				foreach (var element in InnerNavigationToolbar.GetTitleBarPassthroughElements())
+					AddPassthrough(element);
 
 			source.SetRegionRects(NonClientRegionKind.Passthrough, [.. passthrough]);
 			ReserveCaptionButtonsSpace(scaleFactor);
@@ -215,22 +223,11 @@ namespace Files.App.Views
 
 			var titleBar = MainWindow.Instance.AppWindow.TitleBar;
 			var inset = (AppLanguageHelper.IsPreferredLanguageRtl ? titleBar.LeftInset : titleBar.RightInset) / scaleFactor;
-			var margin = new Thickness(12, 0, inset + 8, 0);
+			var margin = new Thickness(0, 0, inset + 8, 0);
 			if (TitleBarToolbarRow.Margin != margin)
 				TitleBarToolbarRow.Margin = margin;
 		}
 
-		// Consysto fork: keeps the first page column (traffic lights, drag area) as wide as the sidebar pane.
-		private void UpdateTitleBarSidebarColumn()
-		{
-			var paneWidth = SidebarControl.DisplayMode switch
-			{
-				SidebarDisplayMode.Expanded => SidebarControl.OpenPaneLength,
-				SidebarDisplayMode.Compact => 56d,
-				_ => 0d,
-			};
-			TitleBarSidebarColumn.Width = new(Math.Max(paneWidth + 2, 86));
-		}
 
 		private void TitleBarElement_SizeChanged(object sender, SizeChangedEventArgs e)
 			=> MainWindow.Instance.RaiseSetTitleBarDragRegion(SetTitleBarDragRegion);
@@ -391,7 +388,7 @@ namespace Files.App.Views
 					if (command.Code is CommandCodes.OpenItem && (source?.FindAscendantOrSelf<Omnibar>() is not null || source?.FindAscendantOrSelf<AppBarButton>() is not null))
 						break;
 
-					// Prevent ctrl + c from overriding copy in textblocks 					
+					// Prevent ctrl + c from overriding copy in textblocks
 					if (currentModifiers == KeyModifiers.Ctrl && e.Key is VirtualKey.C && (FrameworkElement)FocusManager.GetFocusedElement(MainWindow.Instance.Content.XamlRoot) is TextBlock)
 						break;
 
@@ -440,7 +437,7 @@ namespace Files.App.Views
 			MainWindow.Instance.RaiseSetTitleBarDragRegion(SetTitleBarDragRegion);
 
 			// Notify user that drag and drop is disabled
-			// Prompt is disabled in the dev environment to prevent issues with the automation testing 
+			// Prompt is disabled in the dev environment to prevent issues with the automation testing
 			// ToDo put this in a StartupPromptService
 			if
 			(
@@ -512,10 +509,7 @@ namespace Files.App.Views
 			SidebarControl.RegisterPropertyChangedCallback(SidebarView.DisplayModeProperty, (_, _) =>
 			{
 				SidebarAdaptiveViewModel.ActualDisplayMode = SidebarControl.DisplayMode;
-				UpdateTitleBarSidebarColumn();
 			});
-			SidebarControl.RegisterPropertyChangedCallback(SidebarView.OpenPaneLengthProperty, (_, _) => UpdateTitleBarSidebarColumn());
-			UpdateTitleBarSidebarColumn();
 		}
 
 		private void RootGrid_SizeChanged(object sender, SizeChangedEventArgs e) => LoadPaneChanged();
@@ -681,6 +675,7 @@ namespace Files.App.Views
 				toolbar.SizeChanged -= TitleBarElement_SizeChanged;
 				toolbar.SizeChanged += TitleBarElement_SizeChanged;
 			}
+			MainWindow.Instance.RaiseSetTitleBarDragRegion(SetTitleBarDragRegion);
 		}
 
 		private void PaneSplitter_ManipulationStarted(object sender, ManipulationStartedRoutedEventArgs e)

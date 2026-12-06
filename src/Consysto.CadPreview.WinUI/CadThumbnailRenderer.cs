@@ -1,5 +1,9 @@
 using System.Numerics;
 using Consysto.CadPreview.Drawing;
+using Consysto.CadPreview.Annotations;
+using System.Globalization;
+using Microsoft.Graphics.Canvas.Text;
+using Windows.UI;
 using Consysto.CadPreview.Mesh;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Svg;
@@ -18,7 +22,7 @@ namespace Consysto.CadPreview.WinUI;
 /// </summary>
 public static class CadThumbnailRenderer
 {
-    public static async Task<byte[]?> RenderDrawingAsync(Drawing2D drawing, int size)
+    public static async Task<byte[]?> RenderDrawingAsync(Drawing2D drawing, int size, DimensionAnnotationDocument? annotations = null)
     {
         if (drawing.Bounds.IsEmpty || size < 8)
             return null;
@@ -29,16 +33,99 @@ public static class CadThumbnailRenderer
         using (var session = target.CreateDrawingSession())
         {
             session.Clear(Colors.White);
-            float margin = Math.Max(2f, size * 0.06f);
+            var dimensions = annotations is { AreDimensionsVisible: true } ? annotations.Dimensions.Where(d => d.Space == AnnotationSpace.Drawing2D && d.AnchorPoints.Length >= 2).ToArray() : [];
             var bounds = drawing.Bounds;
+            foreach (var dimension in dimensions)
+            {
+                foreach (var anchor in dimension.AnchorPoints)
+                    if (anchor.Length == 2) bounds.Include(new Point2(anchor[0], anchor[1]));
+                if (dimension.Placement.Length == 2)
+                    bounds.Include(new Point2(dimension.Placement[0], dimension.Placement[1]));
+            }
+            if (dimensions.Length > 0)
+            {
+                double padding = Math.Max(Math.Max(bounds.Width, bounds.Height) * 0.045, 1e-6);
+                bounds.MinX -= padding; bounds.MaxX += padding;
+                bounds.MinY -= padding; bounds.MaxY += padding;
+            }
+            float margin = Math.Max(2f, size * 0.035f);
             float width = (float)Math.Max(bounds.Width, 1e-6);
             float height = (float)Math.Max(bounds.Height, 1e-6);
             float scale = Math.Min((size - 2 * margin) / width, (size - 2 * margin) / height);
-            var origin = new Vector2((size - width * scale) / 2, (size + height * scale) / 2);
+            var viewportLeft = (size - width * scale) / 2;
+            var viewportTop = (size - height * scale) / 2;
+            var origin = new Vector2(viewportLeft + (float)(drawing.Bounds.MinX - bounds.MinX) * scale, viewportTop + (float)(bounds.MaxY - drawing.Bounds.MinY) * scale);
             painter.Paint(session, scale, origin, rgb => CadDrawingView.Ink(rgb, darkTheme: false));
+            if (dimensions.Length > 0)
+            {
+                foreach (var dimension in dimensions)
+                {
+                    var a = dimension.AnchorPoints[0];
+                    var b = dimension.AnchorPoints[1];
+                    var placement = dimension.Placement;
+                    if (a.Length != 2 || b.Length != 2 || placement.Length != 2)
+                        continue;
+                    Vector2 Map(double x, double y) => new((float)((x - bounds.MinX) * scale + (size - width * scale) / 2), (float)((bounds.MaxY - y) * scale + (size - height * scale) / 2));
+                    var p1 = Map(a[0], a[1]);
+                    var p2 = Map(b[0], b[1]);
+                    var requestedPlacement = Map(placement[0], placement[1]);
+                    var direction = p2 - p1;
+                    float anchorLength = direction.Length();
+                    if (anchorLength < 0.01f)
+                        continue;
+                    direction /= anchorLength;
+                    var normal = new Vector2(-direction.Y, direction.X);
+                    var offset = normal * Vector2.Dot(requestedPlacement - p1, normal);
+                    var dimA = p1 + offset;
+                    var dimB = p2 + offset;
+                    var color = ParseColor(dimension.Style.Color);
+                    float lineWidth = (float)Math.Clamp(dimension.Style.LineWidth * Math.Max(0.55, size / 256d), 0.55, 2.2);
+                    float arrowSize = (float)Math.Clamp(dimension.Style.ArrowSize * Math.Max(0.55, size / 256d), 2.5, 7.0);
+                    session.DrawLine(p1, dimA, color, lineWidth);
+                    session.DrawLine(p2, dimB, color, lineWidth);
+                    session.DrawLine(dimA, dimB, color, lineWidth);
+                    DrawArrow(session, dimA, dimB, color, arrowSize);
+                    DrawArrow(session, dimB, dimA, color, arrowSize);
+                    double value = Math.Sqrt(Math.Pow(b[0] - a[0], 2) + Math.Pow(b[1] - a[1], 2)) * (drawing.MillimetersPerUnit ?? 1);
+                    string label = dimension.LabelOverride ?? value.ToString("F" + dimension.Style.Precision, CultureInfo.CurrentCulture) + (dimension.Style.ShowUnits ? " mm" : "");
+                    var midpoint = (dimA + dimB) / 2;
+                    float textSize = (float)Math.Clamp(dimension.Style.TextHeight * Math.Max(0.55, size / 256d), 5, 12);
+                    textSize = Math.Min(textSize, Math.Max(4f, anchorLength / Math.Max(label.Length * 0.68f, 1)));
+                    float textWidth = Math.Max(textSize * 2, label.Length * textSize * 0.62f + 4);
+                    float textHeight = textSize * 1.45f;
+                    var textRect = new Rect(midpoint.X - textWidth / 2, midpoint.Y - textHeight / 2, textWidth, textHeight);
+                    var previousTransform = session.Transform;
+                    session.Transform = Matrix3x2.CreateRotation(MathF.Atan2(direction.Y, direction.X), midpoint);
+                    session.FillRectangle(textRect, Colors.White);
+                    session.DrawText(label, textRect, color, new CanvasTextFormat
+                    {
+                        FontSize = textSize,
+                        FontFamily = dimension.Style.FontFamily,
+                        HorizontalAlignment = CanvasHorizontalAlignment.Center,
+                        VerticalAlignment = CanvasVerticalAlignment.Center,
+                    });
+                    session.Transform = previousTransform;
+                }
+            }
         }
 
         return await EncodePngAsync(target);
+    }
+
+    private static Color ParseColor(string value)
+    {
+        try { return ColorHelper.FromArgb(Convert.ToByte(value.Substring(1, 2), 16), Convert.ToByte(value.Substring(3, 2), 16), Convert.ToByte(value.Substring(5, 2), 16), Convert.ToByte(value.Substring(7, 2), 16)); }
+        catch { return Color.FromArgb(255, 22, 131, 216); }
+    }
+
+    private static void DrawArrow(CanvasDrawingSession session, Vector2 tip, Vector2 toward, Color color, float length)
+    {
+        var direction = Vector2.Normalize(toward - tip);
+        if (!float.IsFinite(direction.X) || !float.IsFinite(direction.Y)) return;
+        var back = tip + direction * length;
+        var side = new Vector2(-direction.Y, direction.X) * (length * 0.45f);
+        session.DrawLine(tip, back + side, color, 1);
+        session.DrawLine(tip, back - side, color, 1);
     }
 
     public static async Task<byte[]?> RenderMeshAsync(Mesh3D mesh, int size)

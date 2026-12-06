@@ -29,6 +29,8 @@
 param(
     [string]$Version,
     [switch]$SkipInstall,
+    # Reuse a complete portable folder/archive built with this exact version after a partial run.
+    [switch]$ReusePortable,
     [switch]$PortableOnly,
     # Parasolid (X_T/X_B) кладётся в обе сборки только по этому ключу (решение Егора 07.10.2026)
     [switch]$WithParasolid
@@ -50,21 +52,28 @@ Write-Host "Consysto Files $Version — портативная и установ
 Write-Host ''
 
 # 1. Портативная
-& (Join-Path $here 'Build-ConsystoPortable.ps1') -Version $Version -WithParasolid:$WithParasolid
-if ($LASTEXITCODE) { throw 'Портативная сборка не собралась.' }
-
 $portableRelease = Join-Path $filesRoot "artifacts\ConsystoFiles\ConsystoFiles-portable_$Version"
-foreach ($relativePath in 'app\Files.exe', 'Запустить Consysto Files.cmd', 'КАК ЗАПУСТИТЬ - HOW TO START.txt') {
-    if (-not (Test-Path -LiteralPath (Join-Path $portableRelease $relativePath) -PathType Leaf)) {
-        throw "Портативная сборка неполна: нет $relativePath в $portableRelease"
+$portableArchive = "$portableRelease.zip"
+if ($ReusePortable) {
+    foreach ($relativePath in 'app\Files.exe', 'Запустить Consysto Files.cmd', 'КАК ЗАПУСТИТЬ - HOW TO START.txt') {
+        if (-not (Test-Path -LiteralPath (Join-Path $portableRelease $relativePath) -PathType Leaf)) {
+            throw "Нельзя переиспользовать портативную сборку: нет $relativePath в $portableRelease"
+        }
     }
+    if (-not (Test-Path -LiteralPath $portableArchive -PathType Leaf) -or (Get-Item -LiteralPath $portableArchive).Length -le 0) {
+        throw "Нельзя переиспользовать портативную сборку: нет готового архива $portableArchive"
+    }
+    Write-Host "Использую уже собранную портативную версию $Version и архив ($( [math]::Round((Get-Item $portableArchive).Length / 1MB) ) МБ)." -ForegroundColor Green
 }
+else {
+    & (Join-Path $here 'Build-ConsystoPortable.ps1') -Version $Version -WithParasolid:$WithParasolid
+    if ($LASTEXITCODE) { throw 'Портативная сборка не собралась.' }
 
-if ($PortableOnly) {
-    Write-Host ''
-    Write-Host 'Собрана только портативная: установленная копия осталась прежней версии.' -ForegroundColor Yellow
-    Write-Host 'Проверять правки в «Пуске» сейчас нельзя — там старая программа.' -ForegroundColor Yellow
-    return
+    foreach ($relativePath in 'app\Files.exe', 'Запустить Consysto Files.cmd', 'КАК ЗАПУСТИТЬ - HOW TO START.txt') {
+        if (-not (Test-Path -LiteralPath (Join-Path $portableRelease $relativePath) -PathType Leaf)) {
+            throw "Портативная сборка неполна: нет $relativePath в $portableRelease"
+        }
+    }
 }
 
 # 2. Установочный пакет

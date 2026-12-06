@@ -5988,4 +5988,37 @@
   <data name="ConsystoUpdateDownloadFailed" xml:space="preserve">
     <value>Could not download or verify the new version. The release page will open so you can download the installer yourself.</value>
   </data>
+  <data name="ConversionCompletedWithErrors" xml:space="preserve">
+    <value>Conversion completed with errors</value>
+  </data>
+  <data name="ConversionFailed" xml:space="preserve">
+    <value>Conversion failed</value>
+  </data>
+  <data name="ConvertTo" xml:space="preserve">
+    <value>Convert to</value>
+  </data>
+  <data name="ConversionCompleted" xml:space="preserve">
+    <value>Conversion completed</value>
+  </data>
+  <data name="TextFileChangedOnDisk" xml:space="preserve">
+    <value>The file changed on disk after it was opened. Reopen it before saving to avoid overwriting newer changes.</value>
+  </data>
+  <data name="EditTextFile" xml:space="preserve">
+    <value>Edit text file</value>
+  </data>
+  <data name="ConsystoCadDimensions" xml:space="preserve">
+    <value>Dimensions</value>
+  </data>
+  <data name="ConsystoCadDimensionsTooltip" xml:space="preserve">
+    <value>Show or hide overall dimensions on supported CAD drawings</value>
+  </data>
+  <data name="ConsystoThumbnailSize" xml:space="preserve">
+    <value>Thumbnail size</value>
+  </data>
+  <data name="ConsystoSocialHeading" xml:space="preserve">
+    <value>Follow Consysto</value>
+  </data>
+  <data name="ConsystoSocialDescription" xml:space="preserve">
+    <value>News, updates, and a look at what we are building.</value>
+  </data>
 </root>

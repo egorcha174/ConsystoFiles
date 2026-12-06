@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Numerics;
 using Consysto.CadPreview.Drawing;
+using Consysto.CadPreview.Annotations;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Text;
 using Microsoft.Graphics.Canvas.UI.Xaml;
@@ -53,6 +54,8 @@ public sealed partial class CadDrawingView : UserControl
     private bool _measurePreparing;
     private readonly List<DrawingPick> _pending = [];
     private readonly List<Measurement> _measurements = [];
+    private Measurement? _placementMeasurement;
+    private DimensionAnnotationDocument? _annotationDocument;
     private DrawingPick? _hover;
     private string? _notice;
 
@@ -160,7 +163,8 @@ public sealed partial class CadDrawingView : UserControl
         string Label,
         string Detail,
         DrawingCurve[]? Holes = null,
-        Point2[]? Segments = null);
+        Point2[]? Segments = null,
+        Point2? Placement = null);
 
     public Drawing2D? Drawing
     {
@@ -175,6 +179,7 @@ public sealed partial class CadDrawingView : UserControl
             _measurePreparing = false;
             _pending.Clear();
             _measurements.Clear();
+            _placementMeasurement = null;
             _hover = null;
             _notice = null;
             if (_tool != MeasureTool.None)
@@ -182,6 +187,34 @@ public sealed partial class CadDrawingView : UserControl
             UpdateOverlay();
         }
     }
+
+    /// <summary>Saved dimensions supplied by the host. The viewer does not own file-system persistence.</summary>
+    public DimensionAnnotationDocument? AnnotationDocument
+    {
+        get => _annotationDocument;
+        set
+        {
+            _annotationDocument = value;
+            _measurements.Clear();
+            if (value is not null)
+            {
+                foreach (var dimension in value.Dimensions)
+                {
+                    if (dimension.Space != AnnotationSpace.Drawing2D || dimension.Kind != DimensionKind.Linear || dimension.AnchorPoints.Length < 2)
+                        continue;
+                    var a = new Point2(dimension.AnchorPoints[0][0], dimension.AnchorPoints[0][1]);
+                    var b = new Point2(dimension.AnchorPoints[1][0], dimension.AnchorPoints[1][1]);
+                    _measurements.Add(new Measurement(MeasurementKind.Distance, [a, b], null,
+                        dimension.LabelOverride ?? Format(Distance(a, b) * UnitScale) + " " + UnitName,
+                        dimension.LabelOverride ?? Format(Distance(a, b) * UnitScale) + " " + UnitName,
+                        Placement: new Point2(dimension.Placement[0], dimension.Placement[1])));
+                }
+            }
+            UpdateOverlay();
+        }
+    }
+
+    public event Action<DimensionAnnotationDocument>? AnnotationsChanged;
 
     /// <summary>The words of the measuring tools, in the host's language.</summary>
     public CadMeasureText MeasureText
@@ -374,14 +407,22 @@ public sealed partial class CadDrawingView : UserControl
     {
         _pending.Clear();
         _measurements.Clear();
+        _placementMeasurement = null;
         _notice = null;
         UpdateOverlay();
+        _ = SaveAnnotationsAsync();
     }
 
     /// <param name="exact">Ctrl was held: the point itself, even on a hole.</param>
     private void AddPick(DrawingPick pick, bool exact)
     {
         _notice = null;
+        if (_placementMeasurement is { } pendingPlacement)
+        {
+            AddMeasurement(pendingPlacement with { Placement = pick.Point });
+            UpdateOverlay();
+            return;
+        }
         switch (_tool)
         {
             case MeasureTool.Distance:
@@ -390,7 +431,11 @@ public sealed partial class CadDrawingView : UserControl
                     pick = pick with { Point = hole.Center, Snap = DrawingSnap.Center };
                 _pending.Add(pick);
                 if (_pending.Count == 2)
-                    AddMeasurement(DistanceBetween(_pending[0], _pending[1], exact));
+                {
+                    _placementMeasurement = DistanceBetween(_pending[0], _pending[1], exact);
+                    _pending.Clear();
+                    _notice = "Choose the dimension line position";
+                }
                 break;
 
             case MeasureTool.Radius:
@@ -420,7 +465,9 @@ public sealed partial class CadDrawingView : UserControl
     private void AddMeasurement(Measurement measurement)
     {
         _pending.Clear();
+        _placementMeasurement = null;
         _measurements.Add(measurement);
+        _ = SaveAnnotationsAsync();
     }
 
     private double UnitScale => _drawing?.MillimetersPerUnit ?? 1;
@@ -568,13 +615,18 @@ public sealed partial class CadDrawingView : UserControl
             {
                 var a = ToScreen(measurement.Points[0]);
                 var b = ToScreen(measurement.Points[1]);
-                if (measurement.Kind == MeasurementKind.Distance)
-                    session.DrawLine(a, b, accent, 2f);
+                if (measurement.Kind == MeasurementKind.Distance && measurement.Placement is { } placement)
+                    anchor = DrawPlacedDimension(session, a, b, ToScreen(placement), accent);
                 else
-                    session.DrawLine(a, b, accent, 1f, CadMeshView.DashedStroke);
-                CadMeshView.DrawPoint(session, a, accent);
-                CadMeshView.DrawPoint(session, b, accent);
-                anchor = (a + b) / 2;
+                {
+                    if (measurement.Kind == MeasurementKind.Distance)
+                        session.DrawLine(a, b, accent, 2f);
+                    else
+                        session.DrawLine(a, b, accent, 1f, CadMeshView.DashedStroke);
+                    CadMeshView.DrawPoint(session, a, accent);
+                    CadMeshView.DrawPoint(session, b, accent);
+                    anchor = (a + b) / 2;
+                }
             }
 
             foreach (var hole in measurement.Holes ?? [])
@@ -585,6 +637,13 @@ public sealed partial class CadDrawingView : UserControl
 
         foreach (var pick in _pending)
             CadMeshView.DrawPoint(session, ToScreen(pick.Point), accent);
+
+        if (_placementMeasurement is { } pending && pending.Points.Length >= 2)
+        {
+            var a = ToScreen(pending.Points[0]);
+            var b = ToScreen(pending.Points[1]);
+            session.DrawLine(a, b, Color.FromArgb(110, accent.R, accent.G, accent.B), 1f, CadMeshView.DashedStroke);
+        }
 
         if (_hover is { } hover)
         {
@@ -685,6 +744,62 @@ public sealed partial class CadDrawingView : UserControl
         float lengthSquared = along.LengthSquared();
         float t = lengthSquared > 0 ? Math.Clamp(Vector2.Dot(point - a, along) / lengthSquared, 0, 1) : 0;
         return Vector2.Distance(point, a + along * t);
+    }
+
+    private Vector2 DrawPlacedDimension(CanvasDrawingSession session, Vector2 a, Vector2 b, Vector2 placement, Color color)
+    {
+        var direction = b - a;
+        float length = direction.Length();
+        if (length < 0.001f)
+            return (a + b) / 2;
+        direction /= length;
+        var normal = new Vector2(-direction.Y, direction.X);
+        float offset = Vector2.Dot(placement - a, normal);
+        var shift = normal * offset;
+        var dimA = a + shift;
+        var dimB = b + shift;
+        session.DrawLine(a, a + shift + normal * MathF.Sign(offset == 0 ? 1 : offset) * 5, color, 1f);
+        session.DrawLine(b, b + shift + normal * MathF.Sign(offset == 0 ? 1 : offset) * 5, color, 1f);
+        session.DrawLine(dimA, dimB, color, 1.5f);
+        DrawArrowhead(session, dimA, Math.Atan2(direction.Y, direction.X), color);
+        DrawArrowhead(session, dimB, Math.Atan2(-direction.Y, -direction.X), color);
+        return (dimA + dimB) / 2;
+    }
+
+    private async Task SaveAnnotationsAsync()
+    {
+        try
+        {
+            var dimensions = _measurements.Where(m => m.Kind == MeasurementKind.Distance && m.Placement is not null)
+                .Select(m => new DimensionAnnotation
+                {
+                    Space = AnnotationSpace.Drawing2D,
+                    Kind = DimensionKind.Linear,
+                    AnchorPoints = m.Points.Take(2).Select(p => new[] { p.X, p.Y }).ToArray(),
+                    Placement = [m.Placement!.Value.X, m.Placement.Value.Y],
+                    LabelOverride = m.Label,
+                }).ToList();
+            var sourceIdentity = _annotationDocument?.SourceIdentity ?? "unsaved";
+            var document = new DimensionAnnotationDocument
+            {
+                SourceIdentity = sourceIdentity,
+                Dimensions = dimensions,
+            };
+            _annotationDocument = document;
+            AnnotationsChanged?.Invoke(document);
+            await Task.CompletedTask;
+        }
+        catch (Exception ex)
+        {
+            _notice = "Could not prepare dimensions: " + ex.Message;
+            UpdateOverlay();
+        }
+    }
+
+    private static double Distance(Point2 a, Point2 b)
+    {
+        double x = b.X - a.X, y = b.Y - a.Y;
+        return Math.Sqrt(x * x + y * y);
     }
 
     private void DrawArc(CanvasDrawingSession session, DrawingCurve arc, Color color)

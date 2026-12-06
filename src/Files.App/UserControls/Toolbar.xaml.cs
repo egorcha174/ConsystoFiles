@@ -1,10 +1,12 @@
-// Copyright (c) Files Community
+﻿// Copyright (c) Files Community
 // Licensed under the MIT License.
 
 using CommunityToolkit.WinUI;
+using Files.App.Cad;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Automation;
 using Microsoft.UI.Xaml.Controls;
+using Microsoft.UI.Xaml.Controls.Primitives;
 using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media;
 using Microsoft.UI.Xaml.Media.Imaging;
@@ -44,12 +46,22 @@ namespace Files.App.UserControls
 			Unloaded += Toolbar_Unloaded;
 		}
 
+		public IEnumerable<FrameworkElement> GetTitleBarPassthroughElements()
+		{
+			if (TitleBarQuickActions.Visibility == Visibility.Visible && TitleBarQuickActions.ActualWidth > 0)
+				yield return TitleBarQuickActions;
+
+			if (BaseCommandBar.Visibility == Visibility.Visible && BaseCommandBar.ActualWidth > 0)
+				yield return BaseCommandBar;
+		}
+
 		private void Toolbar_Loaded(object sender, RoutedEventArgs e)
 		{
 			App.AppModel.PropertyChanged += AppModel_PropertyChanged;
 			foreach (var cmd in Commands) cmd.PropertyChanged += Command_PropertyChanged;
 			RequestToolbarRefresh(true);
 			UserSettingsService.AppearanceSettingsService.PropertyChanged += AppearanceSettings_PropertyChanged;
+			CadThumbnailService.SetDimensionsVisible(UserSettingsService.AppearanceSettingsService.ShowCadDimensions);
 		}
 
 		private void Toolbar_Unloaded(object sender, RoutedEventArgs e)
@@ -107,14 +119,33 @@ namespace Files.App.UserControls
 				or nameof(CurrentInstanceViewModel.IsPageTypeRecycleBin))
 				RequestToolbarRefresh(false);
 		}
-
 		private void AppearanceSettings_PropertyChanged(object? sender, PropertyChangedEventArgs e)
 		{
+			if (e.PropertyName is nameof(IAppearanceSettingsService.ShowCadDimensions))
+				CadThumbnailService.SetDimensionsVisible(UserSettingsService.AppearanceSettingsService.ShowCadDimensions);
+
 			if (e.PropertyName is nameof(IAppearanceSettingsService.CustomToolbarItems))
 				RequestToolbarRefresh(true);
 		}
 
-		private async void EditTagsMenu_TagsChanged(object? sender, EventArgs e)
+		private void CadDimensionsToggle_Click(object sender, RoutedEventArgs e)
+		{
+			if (sender is ToggleButton toggle)
+				UserSettingsService.AppearanceSettingsService.ShowCadDimensions = toggle.IsChecked == true;
+		}
+
+		// These controls sit inside the custom title bar. Invoke the rich actions explicitly
+		// instead of relying on ToggleButton.Command routing through the non-client area.
+		private async void DualPaneTitleButton_Click(object sender, RoutedEventArgs e)
+		{
+			await Commands.ToggleDualPane.ExecuteAsync();
+		}
+
+		private async void InfoPaneTitleButton_Click(object sender, RoutedEventArgs e)
+		{
+			await Commands.ToggleInfoPane.ExecuteAsync();
+		}
+private async void EditTagsMenu_TagsChanged(object? sender, EventArgs e)
 		{
 			if (PageContext.ShellPage is { } shellPage)
 			{
@@ -146,11 +177,11 @@ namespace Files.App.UserControls
 				BaseCommandBar.SecondaryCommands.Remove(item);
 			contextToolbarItems.Clear();
 
-			// The context commands used to be loaded only away from the Home page
-			if (ViewModel?.InstanceViewModel?.IsPageTypeNotHome != true)
-				return;
-
-			var active = GetActiveToolbarContexts();
+			// Window-level actions stay in the same overflow menu on Home and folder pages.
+			var isHome = ViewModel?.InstanceViewModel?.IsPageTypeNotHome != true;
+			var active = isHome
+                ? new HashSet<string>([ToolbarDefaultsTemplate.AlwaysVisibleContextId], StringComparer.Ordinal)
+                : GetActiveToolbarContexts();
 			var itemsByContext = ToolbarDefaultsTemplate.ResolveToolbarItemsByContext(UserSettingsService.AppearanceSettingsService);
 
 			foreach (var contextId in ToolbarDefaultsTemplate.ContextOrder)
@@ -158,6 +189,16 @@ namespace Files.App.UserControls
 				if (!itemsByContext.TryGetValue(contextId, out var entries) || entries.Count == 0
 					|| !ShouldShowContext(contextId, active))
 					continue;
+
+				entries = entries.Where(entry => entry.CommandCode is not nameof(CommandCodes.ToggleDualPane)
+					and not nameof(CommandCodes.ToggleInfoPane) and not nameof(CommandCodes.Search)).ToList();
+				if (entries.Count == 0) continue;
+
+				if (isHome && contextId == ToolbarDefaultsTemplate.AlwaysVisibleContextId)
+					entries = entries.Where(entry => entry.CommandCode is nameof(CommandCodes.NewTab)
+						 or nameof(CommandCodes.SwapPanes)
+						 or nameof(CommandCodes.OpenTorrents)).ToList();
+				if (entries.Count == 0) continue;
 
 				if (contextId != ToolbarDefaultsTemplate.AlwaysVisibleContextId)
 					contextToolbarItems.Add(new AppBarSeparator());

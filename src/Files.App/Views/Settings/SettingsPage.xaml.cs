@@ -11,6 +11,7 @@ using Microsoft.UI.Xaml.Input;
 using Microsoft.UI.Xaml.Media.Animation;
 using Microsoft.UI.Xaml.Navigation;
 using WinRT;
+using Windows.System;
 
 namespace Files.App.Views
 {
@@ -27,6 +28,12 @@ namespace Files.App.Views
 		public SettingsPage()
 		{
 			InitializeComponent();
+		}
+
+		private async void SocialChannel_Click(object sender, RoutedEventArgs e)
+		{
+			if (sender is Button { Tag: string url } && Uri.TryCreate(url, UriKind.Absolute, out var uri))
+				await Launcher.LaunchUriAsync(uri);
 		}
 
 		private void SettingsPage_Loaded(object sender, RoutedEventArgs e)

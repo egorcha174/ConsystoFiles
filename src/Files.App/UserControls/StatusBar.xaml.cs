@@ -28,10 +28,13 @@ namespace Files.App.UserControls
 		private double _lastGitIconWidth = 32d;
 		private double _lastEncodingWidth = 90d;
 		private double _lastEncodingIconWidth = 32d;
+		private const double ThumbnailSizeControlWidth = 156d;
 
 		private bool _remeasureQueued;
 
 		public ICommandManager Commands { get; } = Ioc.Default.GetRequiredService<ICommandManager>();
+
+		public Files.App.Data.Contracts.IUserSettingsService UserSettingsService { get; } = Ioc.Default.GetRequiredService<Files.App.Data.Contracts.IUserSettingsService>();
 
 		public StatusBarViewModel? StatusBarViewModel
 		{
@@ -66,6 +69,18 @@ namespace Files.App.UserControls
 		{
 			InitializeComponent();
 		}
+		public bool ShowThumbnailSizeControl
+		{
+			get => (bool)GetValue(ShowThumbnailSizeControlProperty);
+			set => SetValue(ShowThumbnailSizeControlProperty, value);
+		}
+
+		public static readonly DependencyProperty ShowThumbnailSizeControlProperty =
+			DependencyProperty.Register(nameof(ShowThumbnailSizeControl), typeof(bool), typeof(StatusBar), new PropertyMetadata(false, OnShowThumbnailSizeControlChanged));
+
+		private static void OnShowThumbnailSizeControlChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+			=> ((StatusBar)d).QueueRemeasure();
+		public Grid StatusCenterHost => StatusCenterHostGrid;
 
 		public Visibility ToVisibility(bool value)
 			=> value ? Visibility.Visible : Visibility.Collapsed;
@@ -172,15 +187,16 @@ namespace Files.App.UserControls
 			var gitIconWidth = hasActions ? _lastGitIconWidth : 0d;
 			var encodingWidth = hasEncoding ? _lastEncodingWidth : 0d;
 			var encodingIconWidth = hasEncoding ? _lastEncodingIconWidth : 0d;
+			var thumbnailSizeWidth = ShowThumbnailSizeControl ? ThumbnailSizeControlWidth : 0d;
 
 			// The widest state that fits wins; expanding also requires the hysteresis width
 			double[] requiredWidths =
 			[
-				infoWidth + SectionGapWidth + actionsWidth + encodingWidth,
-				infoWidth + SectionGapWidth + actionsWidth + encodingIconWidth,
-				infoWidth + SectionGapWidth + gitButtonWidth + encodingIconWidth,
-				statusButtonWidth + SectionGapWidth + gitButtonWidth + encodingIconWidth,
-				statusIconWidth + SectionGapWidth + gitIconWidth + encodingIconWidth,
+				infoWidth + SectionGapWidth + actionsWidth + encodingWidth + thumbnailSizeWidth,
+				infoWidth + SectionGapWidth + actionsWidth + encodingIconWidth + thumbnailSizeWidth,
+				infoWidth + SectionGapWidth + gitButtonWidth + encodingIconWidth + thumbnailSizeWidth,
+				statusButtonWidth + SectionGapWidth + gitButtonWidth + encodingIconWidth + thumbnailSizeWidth,
+				statusIconWidth + SectionGapWidth + gitIconWidth + encodingIconWidth + thumbnailSizeWidth,
 				0d,
 			];
 

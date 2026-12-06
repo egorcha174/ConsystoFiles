@@ -104,6 +104,7 @@
 
 		<!--  Consysto fork: Commander One-like buttons. The context commands and the former toolbar buttons moved into the "…" menu.  -->
 		<StackPanel
+			x:Name="TitleBarQuickActions"
 			Grid.Column="1"
 			VerticalAlignment="Center"
 			Orientation="Horizontal"
@@ -120,6 +121,16 @@
 					<Setter Property="BorderThickness" Value="0" />
 					<Setter Property="CornerRadius" Value="6" />
 				</Style>
+                <Style x:Key="MacToolbarToggleButtonStyle" BasedOn="{StaticResource DefaultToggleButtonStyle}" TargetType="ToggleButton">
+                <Setter Property="Width" Value="36" />
+                <Setter Property="Height" Value="32" />
+                <Setter Property="Padding" Value="0" />
+                <Setter Property="Background" Value="Transparent" />
+                <Setter Property="BorderThickness" Value="0" />
+                <Setter Property="CornerRadius" Value="6" />
+                <Setter Property="HorizontalContentAlignment" Value="Center" />
+                <Setter Property="VerticalContentAlignment" Value="Center" />
+            </Style>
 				<Style
 					x:Key="MacViewModeButtonStyle"
 					BasedOn="{StaticResource DefaultToggleButtonStyle}"
@@ -134,6 +145,7 @@
 					<Setter Property="VerticalContentAlignment" Value="Center" />
 				</Style>
 			</StackPanel.Resources>
+			<!-- Consysto: one-click access to the grid thumbnail scale, without opening Layout > Size. -->
 
 			<!--  View mode: table, list, icons  -->
 			<Border
@@ -180,7 +192,7 @@
 						ToolTipService.ToolTip="{x:Bind Commands.LayoutGallery.LabelWithHotKey, Mode=OneWay}">
 						<FontIcon FontSize="14" Glyph="&#xE8B9;" />
 					</RadioButton>
-				</StackPanel>
+				            </StackPanel>
 			</Border>
 
 			<!--  Hidden items  -->
@@ -196,27 +208,11 @@
 				ToolTipService.ToolTip="{x:Bind Commands.ToggleShowHiddenItems.LabelWithHotKey, Mode=OneWay}" />
 
 			<Button
-				AutomationProperties.Name="{x:Bind Commands.OpenProperties.AutomationName}"
-				Command="{x:Bind Commands.OpenProperties}"
-				Style="{StaticResource MacToolbarButtonStyle}"
-				ToolTipService.ToolTip="{x:Bind Commands.OpenProperties.LabelWithHotKey, Mode=OneWay}">
-				<FontIcon FontSize="16" Glyph="&#xE946;" />
-			</Button>
-
-			<Button
 				AutomationProperties.Name="{x:Bind Commands.LaunchPreviewPopup.AutomationName}"
 				Command="{x:Bind Commands.LaunchPreviewPopup}"
 				Style="{StaticResource MacToolbarButtonStyle}"
 				ToolTipService.ToolTip="{x:Bind Commands.LaunchPreviewPopup.LabelWithHotKey, Mode=OneWay}">
 				<FontIcon FontSize="16" Glyph="&#xE890;" />
-			</Button>
-
-			<Button
-				AutomationProperties.Name="{x:Bind Commands.Search.AutomationName}"
-				Command="{x:Bind Commands.Search}"
-				Style="{StaticResource MacToolbarButtonStyle}"
-				ToolTipService.ToolTip="{x:Bind Commands.Search.LabelWithHotKey, Mode=OneWay}">
-				<FontIcon FontSize="16" Glyph="&#xE721;" />
 			</Button>
 
 			<Button
@@ -234,6 +230,42 @@
 				ToolTipService.ToolTip="{helpers:ResourceString Name=ConsystoMapNetworkDrive}">
 				<FontIcon FontSize="16" Glyph="&#xE8CE;" />
 			</Button>
+
+            <ToggleButton
+                x:Name="DualPaneTitleButton"
+                Style="{StaticResource MacToolbarToggleButtonStyle}"
+                AutomationProperties.Name="{x:Bind Commands.ToggleDualPane.AutomationName}"
+                ToolTipService.ToolTip="{x:Bind Commands.ToggleDualPane.LabelWithHotKey, Mode=OneWay}"
+                IsChecked="{x:Bind Commands.ToggleDualPane.IsOn, Mode=OneWay}"
+                Click="DualPaneTitleButton_Click">
+                <FontIcon FontSize="16" Glyph="&#xE89F;" />
+            </ToggleButton>
+            <ToggleButton
+                x:Name="InfoPaneTitleButton"
+                Style="{StaticResource MacToolbarToggleButtonStyle}"
+                AutomationProperties.Name="{x:Bind Commands.ToggleInfoPane.AutomationName}"
+                ToolTipService.ToolTip="{x:Bind Commands.ToggleInfoPane.LabelWithHotKey, Mode=OneWay}"
+                IsChecked="{x:Bind Commands.ToggleInfoPane.IsOn, Mode=OneWay}"
+                Click="InfoPaneTitleButton_Click">
+                <FontIcon FontSize="16" Glyph="&#xE8A0;" />
+            </ToggleButton>
+            <ToggleButton
+                x:Name="CadDimensionsTitleButton"
+                Style="{StaticResource MacToolbarToggleButtonStyle}"
+                AutomationProperties.Name="{helpers:ResourceString Name=ConsystoCadDimensions}"
+                ToolTipService.ToolTip="{helpers:ResourceString Name=ConsystoCadDimensionsTooltip}"
+                IsChecked="{x:Bind UserSettingsService.AppearanceSettingsService.ShowCadDimensions, Mode=TwoWay}"
+                Click="CadDimensionsToggle_Click">
+                <Viewbox Width="20" Height="20">
+                    <Canvas Width="24" Height="24">
+                        <Path
+                            Data="M4,7 V4 M17,7 V4 M4,3 H17 M4,3 L6,1.5 M4,3 L6,4.5 M17,3 L15,1.5 M17,3 L15,4.5 M4,7 H17 V20 H4 Z M17,7 H20 M17,20 H20 M21,7 V20 M21,7 L19.5,9 M21,7 L22.5,9 M21,20 L19.5,18 M21,20 L22.5,18"
+                            Stroke="{ThemeResource TextFillColorPrimaryBrush}"
+                            StrokeThickness="1.1"
+                            StrokeLineJoin="Round" />
+                    </Canvas>
+                </Viewbox>
+            </ToggleButton>
 		</StackPanel>
 
 		<!--  Base Commands: only the "…" menu shows; context commands are inserted ahead of these in code-behind  -->
@@ -442,54 +474,9 @@
 								<!--  Layout  -->
 								<StackPanel Orientation="Horizontal" Spacing="8">
 
-									<!--  Details  -->
-									<RadioButton
-										AutomationProperties.Name="{x:Bind Commands.LayoutDetails.AutomationName}"
-										Click="LayoutButton_Click"
-										Command="{x:Bind Commands.LayoutDetails}"
-										GroupName="LayoutRadio"
-										IsChecked="{x:Bind ViewModel.IsDetailsLayout, Mode=OneWay}"
-										Style="{StaticResource Local.RadioToggleButtonStyle}"
-										ToolTipService.ToolTip="{x:Bind Commands.LayoutDetails.LabelWithHotKey, Mode=OneWay}">
-										<StackPanel Spacing="4">
-											<controls:ThemedIcon
-												Width="28"
-												Height="28"
-												Style="{StaticResource App.ThemedIcons.IconLayout.Details.28}" />
 
-											<TextBlock
-												HorizontalAlignment="Center"
-												FontSize="12"
-												Text="{x:Bind Commands.LayoutDetails.Label}"
-												TextTrimming="CharacterEllipsis"
-												TextWrapping="NoWrap" />
-										</StackPanel>
-									</RadioButton>
 
-									<!--  List  -->
-									<RadioButton
-										AutomationProperties.Name="{x:Bind Commands.LayoutList.AutomationName}"
-										Click="LayoutButton_Click"
-										Command="{x:Bind Commands.LayoutList}"
-										GroupName="LayoutRadio"
-										IsChecked="{x:Bind ViewModel.IsListLayout, Mode=OneWay}"
-										Style="{StaticResource Local.RadioToggleButtonStyle}"
-										ToolTipService.ToolTip="{x:Bind Commands.LayoutList.LabelWithHotKey, Mode=OneWay}">
 
-										<StackPanel Spacing="4">
-											<controls:ThemedIcon
-												Width="28"
-												Height="28"
-												Style="{StaticResource App.ThemedIcons.IconLayout.List.28}" />
-
-											<TextBlock
-												HorizontalAlignment="Center"
-												FontSize="12"
-												Text="{x:Bind Commands.LayoutList.Label}"
-												TextTrimming="CharacterEllipsis"
-												TextWrapping="NoWrap" />
-										</StackPanel>
-									</RadioButton>
 
 									<!--  Cards  -->
 									<RadioButton
@@ -516,30 +503,7 @@
 										</StackPanel>
 									</RadioButton>
 
-									<!--  Grid  -->
-									<RadioButton
-										AutomationProperties.Name="{x:Bind Commands.LayoutGrid.AutomationName}"
-										Click="LayoutButton_Click"
-										Command="{x:Bind Commands.LayoutGrid}"
-										GroupName="LayoutRadio"
-										IsChecked="{x:Bind ViewModel.IsGridLayout, Mode=OneWay}"
-										Style="{StaticResource Local.RadioToggleButtonStyle}"
-										ToolTipService.ToolTip="{x:Bind Commands.LayoutGrid.LabelWithHotKey, Mode=OneWay}">
 
-										<StackPanel Spacing="4">
-											<controls:ThemedIcon
-												Width="28"
-												Height="28"
-												Style="{StaticResource App.ThemedIcons.IconLayout.Grid.28}" />
-
-											<TextBlock
-												HorizontalAlignment="Center"
-												FontSize="12"
-												Text="{x:Bind Commands.LayoutGrid.Label}"
-												TextTrimming="CharacterEllipsis"
-												TextWrapping="NoWrap" />
-										</StackPanel>
-									</RadioButton>
 
 									<!--  Columns  -->
 									<RadioButton
@@ -770,77 +734,7 @@
 									</StackPanel>
 
 									<!--  Grid  -->
-									<StackPanel
-										x:Name="GridView"
-										Spacing="4"
-										Visibility="{x:Bind ViewModel.IsGridLayout, Mode=OneWay}">
-										<Slider
-											x:Name="GridViewSlider"
-											Padding="4,0,4,0"
-											Maximum="12"
-											Minimum="1"
-											SnapsTo="Ticks"
-											ThumbToolTipValueConverter="{StaticResource GridViewSizeKindEnumToHumanizedConverter}"
-											TickFrequency="1"
-											TickPlacement="BottomRight"
-											Value="{x:Bind UserSettingsService.LayoutSettingsService.GridViewSize, Mode=TwoWay, Converter={StaticResource GenericEnumConverter}, ConverterParameter='1-1,2-2,3-3,4-4,5-5,6-6,7-7,8-8,9-9,10-10,11-11,12-12'}" />
 
-										<Grid HorizontalAlignment="Stretch">
-											<Grid.ColumnDefinitions>
-												<ColumnDefinition Width="28" />
-												<ColumnDefinition Width="*" />
-												<ColumnDefinition Width="28" />
-												<ColumnDefinition Width="*" />
-												<ColumnDefinition Width="28" />
-												<ColumnDefinition Width="*" />
-												<ColumnDefinition Width="28" />
-												<ColumnDefinition Width="*" />
-												<ColumnDefinition Width="28" />
-												<ColumnDefinition Width="*" />
-												<ColumnDefinition Width="28" />
-												<ColumnDefinition Width="*" />
-												<ColumnDefinition Width="28" />
-												<ColumnDefinition Width="*" />
-												<ColumnDefinition Width="28" />
-												<ColumnDefinition Width="*" />
-												<ColumnDefinition Width="28" />
-												<ColumnDefinition Width="*" />
-												<ColumnDefinition Width="28" />
-												<ColumnDefinition Width="*" />
-												<ColumnDefinition Width="28" />
-												<ColumnDefinition Width="*" />
-												<ColumnDefinition Width="28" />
-											</Grid.ColumnDefinitions>
-
-											<controls:ThemedIcon
-												Grid.Column="0"
-												Width="28"
-												Height="28"
-												IsFilled="{x:Bind ViewModel.IsLayoutSizeSmall, Mode=OneWay}"
-												Style="{StaticResource App.ThemedIcons.IconSize.Small.28}" />
-
-											<controls:ThemedIcon
-												Grid.Column="2"
-												Width="28"
-												Height="28"
-												IsFilled="{x:Bind ViewModel.IsLayoutSizeMedium, Mode=OneWay}"
-												Style="{StaticResource App.ThemedIcons.IconSize.Medium.28}" />
-
-											<controls:ThemedIcon
-												Grid.Column="14"
-												Width="28"
-												Height="28"
-												IsFilled="{x:Bind ViewModel.IsLayoutSizeLarge, Mode=OneWay}"
-												Style="{StaticResource App.ThemedIcons.IconSize.Large.28}" />
-
-											<controls:ThemedIcon
-												Grid.Column="22"
-												Width="28"
-												Height="28"
-												IsFilled="{x:Bind ViewModel.IsLayoutSizeExtraLarge, Mode=OneWay}"
-												Style="{StaticResource App.ThemedIcons.IconSize.ExtraLarge.28}" />
-										</Grid>
-									</StackPanel>
 
 									<!--  Columns  -->
 									<StackPanel
@@ -929,32 +823,15 @@
 										<RowDefinition Height="Auto" />
 									</Grid.RowDefinitions>
 
-									<!--  Show Hidden Files  -->
-									<TextBlock
-										Grid.Row="0"
-										Grid.Column="0"
-										VerticalAlignment="Center"
-										Text="{x:Bind Commands.ToggleShowHiddenItems.Label}" />
-
-									<ToggleSwitch
-										Grid.Row="0"
-										Grid.Column="1"
-										MinWidth="68"
-										HorizontalAlignment="Right"
-										AccessKey="H"
-										AutomationProperties.Name="{x:Bind Commands.ToggleShowHiddenItems.AutomationName}"
-										IsOn="{x:Bind Commands.ToggleShowHiddenItems.IsOn, Mode=TwoWay}"
-										ToolTipService.ToolTip="{x:Bind Commands.ToggleShowHiddenItems.HotKeyText, Mode=OneWay}" />
-
 									<!--  Show File Extensions  -->
 									<TextBlock
-										Grid.Row="1"
+										Grid.Row="0"
 										Grid.Column="0"
 										VerticalAlignment="Center"
 										Text="{x:Bind Commands.ToggleShowFileExtensions.Label}" />
 
 									<ToggleSwitch
-										Grid.Row="1"
+										Grid.Row="0"
 										Grid.Column="1"
 										MinWidth="68"
 										HorizontalAlignment="Right"
@@ -967,7 +844,7 @@
 									<!--  Adaptive Layout  -->
 									<TextBlock
 										x:Name="AdaptiveLayoutTextBlock"
-										Grid.Row="2"
+										Grid.Row="1"
 										Grid.Column="0"
 										VerticalAlignment="Center"
 										x:Load="{x:Bind Commands.LayoutAdaptive.IsExecutable, Mode=OneWay}"
@@ -975,7 +852,7 @@
 
 									<ToggleSwitch
 										x:Name="AdaptiveLayoutToggleSwitch"
-										Grid.Row="2"
+										Grid.Row="1"
 										Grid.Column="1"
 										MinWidth="68"
 										HorizontalAlignment="Right"
@@ -987,28 +864,11 @@
 										ToolTipService.ToolTip="{x:Bind Commands.LayoutAdaptive.LabelWithHotKey, Mode=OneWay}" />
 								</Grid>
 
-							</StackPanel>
+							                    </StackPanel>
 						</Flyout>
 					</AppBarButton.Flyout>
 
 				</AppBarButton>
-
-				<!--  Toggle Preview\Details Pane  -->
-				<AppBarToggleButton
-					x:Name="PreviewPane"
-					Width="Auto"
-					MinWidth="40"
-					AccessKey="P"
-					AccessKeyInvoked="AppBarButton_AccessKeyInvoked"
-					AutomationProperties.Name="{x:Bind Commands.ToggleInfoPane.AutomationName}"
-					IsChecked="{x:Bind Commands.ToggleInfoPane.IsOn, Mode=TwoWay}"
-					Label="{x:Bind Commands.ToggleInfoPane.Label}"
-					ToolTipService.ToolTip="{x:Bind Commands.ToggleInfoPane.LabelWithHotKey, Mode=OneWay}"
-					Visibility="{x:Bind ShowPreviewPaneButton, Mode=OneWay}">
-					<AppBarToggleButton.Icon>
-						<FontIcon Glyph="&#xE8A0;" />
-					</AppBarToggleButton.Icon>
-				</AppBarToggleButton>
 			</CommandBar.SecondaryCommands>
 		</CommandBar>
 

@@ -49,6 +49,12 @@ if (-not $Version) {
 
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
 $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
+# Visual Studio 18 installations may expose MSBuild without the legacy vswhere component registration.
+if (-not $msbuild) {
+    $msbuild = Get-ChildItem (Join-Path $env:ProgramFiles 'Microsoft Visual Studio') -Filter 'MSBuild.exe' -Recurse -ErrorAction SilentlyContinue |
+        Where-Object { $_.FullName -match '\\MSBuild\\Current\\Bin\\MSBuild.exe$' } |
+        Select-Object -First 1 -ExpandProperty FullName
+}
 if (-not $msbuild) { throw 'MSBuild из Visual Studio не найден.' }
 
 # Компоновщик Native AOT ищет vswhere.exe в PATH (на агентах CI он там есть)
@@ -185,4 +191,3 @@ if (-not $SkipArchive) {
 }
 
 exit 0
-

@@ -6,6 +6,7 @@
 	xmlns:animatedvisuals="using:Microsoft.UI.Xaml.Controls.AnimatedVisuals"
 	xmlns:contract8Present="http://schemas.microsoft.com/winfx/2006/xaml/presentation?IsApiContractPresent(Windows.Foundation.UniversalApiContract,8)"
 	xmlns:controls="using:Files.App.Controls"
+	xmlns:primitives="using:Microsoft.UI.Xaml.Controls.Primitives"
 	xmlns:converters="using:Files.App.Converters"
 	xmlns:converters1="using:CommunityToolkit.WinUI.Converters"
 	xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
@@ -64,7 +65,7 @@
 
 	<Grid
 		Height="48"
-		Padding="4,0,4,0"
+		Padding="4,0,28,0"
 		Background="{ThemeResource App.Theme.AddressBar.BackgroundBrush}"
 		ColumnSpacing="4">
 		<Grid.ColumnDefinitions>
@@ -472,7 +473,7 @@
 						contract8Present:ShouldConstrainToRootBounds="False"
 						AutomationProperties.Name="{helpers:ResourceString Name=StatusCenter}"
 						Opened="{x:Bind OngoingTasksViewModel.OnStatusCenterFlyoutOpened, Mode=OneWay}"
-						Placement="BottomEdgeAlignedRight">
+						Placement="TopEdgeAlignedRight">
 						<Flyout.FlyoutPresenterStyle>
 							<Style TargetType="FlyoutPresenter">
 								<Setter Property="Padding" Value="0" />
@@ -534,6 +535,42 @@
 			IsOpen="False"
 			Subtitle="{helpers:ResourceString Name=OngoingTasksTeachingTip/Subtitle}"
 			Target="{x:Bind ShowStatusCenterButton}" />
+
+
+		<!-- Thin recessed resize marker, aligned just beyond the address field edge. -->
+		<Grid
+			Grid.ColumnSpan="3"
+			Width="2"
+			Height="40"
+			Margin="0,0,-6,0"
+			HorizontalAlignment="Right"
+			VerticalAlignment="Center"
+			IsHitTestVisible="False">
+			<Border
+				Width="1"
+				HorizontalAlignment="Left"
+				Background="{ThemeResource ControlStrokeColorDefaultBrush}"
+				Opacity="0.65" />
+			<Border
+				Width="1"
+				HorizontalAlignment="Right"
+				Background="{ThemeResource ControlFillColorDefaultBrush}"
+				Opacity="0.85" />
+		</Grid>
+		<primitives:Thumb
+			x:Name="AddressBarResizeHandle"
+			Grid.ColumnSpan="3"
+			Canvas.ZIndex="1000"
+			Width="12"
+			Height="48"
+			AutomationProperties.Name="Resize address bar"
+			Margin="0,0,-10,0"
+			HorizontalAlignment="Right"
+			VerticalAlignment="Stretch"
+			Background="Transparent"
+			DragStarted="AddressBarResize_DragStarted"
+			DragDelta="AddressBarResize_DragDelta"
+			DragCompleted="AddressBarResize_DragCompleted" />
 
 		<VisualStateManager.VisualStateGroups>
 			<VisualStateGroup x:Name="NavigationStates">
@@ -647,6 +684,7 @@
 				</VisualState>
 			</VisualStateGroup>
 		</VisualStateManager.VisualStateGroups>
+
 	</Grid>
 
 </UserControl>

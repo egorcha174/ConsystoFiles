@@ -5987,4 +5987,37 @@
   <data name="ConsystoUpdateDownloadFailed" xml:space="preserve">
     <value>Не удалось скачать или проверить новую версию. Откроется страница выпуска — скачайте установщик оттуда.</value>
   </data>
+  <data name="ConversionCompletedWithErrors" xml:space="preserve">
+    <value>Преобразование завершено с ошибками</value>
+  </data>
+  <data name="ConversionFailed" xml:space="preserve">
+    <value>Ошибка преобразования</value>
+  </data>
+  <data name="ConvertTo" xml:space="preserve">
+    <value>Преобразовать в</value>
+  </data>
+  <data name="ConversionCompleted" xml:space="preserve">
+    <value>Преобразование завершено</value>
+  </data>
+  <data name="TextFileChangedOnDisk" xml:space="preserve">
+    <value>Файл изменился на диске после открытия. Откройте его заново перед сохранением, чтобы не перезаписать новые изменения.</value>
+  </data>
+  <data name="EditTextFile" xml:space="preserve">
+    <value>Редактировать текстовый файл</value>
+  </data>
+  <data name="ConsystoCadDimensions" xml:space="preserve">
+    <value>Размеры</value>
+  </data>
+  <data name="ConsystoCadDimensionsTooltip" xml:space="preserve">
+    <value>Показывать или скрывать габаритные размеры поддерживаемых CAD-чертежей</value>
+  </data>
+  <data name="ConsystoThumbnailSize" xml:space="preserve">
+    <value>Размер миниатюр</value>
+  </data>
+  <data name="ConsystoSocialHeading" xml:space="preserve">
+    <value>Следите за Consysto</value>
+  </data>
+  <data name="ConsystoSocialDescription" xml:space="preserve">
+    <value>Новости, обновления и рассказы о том, над чем мы работаем.</value>
+  </data>
 </root>

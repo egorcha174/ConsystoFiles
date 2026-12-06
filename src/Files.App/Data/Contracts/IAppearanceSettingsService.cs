@@ -1,4 +1,4 @@
-﻿// Copyright (c) Files Community
+// Copyright (c) Files Community
 // Licensed under the MIT License.
 
 using Microsoft.UI.Xaml;
@@ -14,6 +14,12 @@ namespace Files.App.Data.Contracts
 		/// Gets or sets a value indicating the width of the sidebar pane when open.
 		/// </summary>
 		double SidebarWidth { get; set; }
+
+		/// <summary>Gets or sets the width of the address/navigation bar in the title row.</summary>
+		double NavigationToolbarWidth { get; set; }
+
+		/// <summary>Gets or sets whether CAD thumbnail overall dimensions are visible.</summary>
+		bool ShowCadDimensions { get; set; }
 
 		/// <summary>
 		/// Gets or sets a value indicating if the sidebar pane should be open or closed.

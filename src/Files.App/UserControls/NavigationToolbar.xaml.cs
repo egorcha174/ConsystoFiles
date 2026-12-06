@@ -28,6 +28,10 @@ namespace Files.App.UserControls
 
 		private (OmnibarMode Mode, string Text)? _pendingOmnibarText;
 
+		private double _addressBarResizeWidth;
+		private Panel? _statusCenterButtonHost;
+		public Grid? AddressBarHostGrid { get; set; }
+
 		// Properties
 
 		[GeneratedDependencyProperty]
@@ -49,10 +53,62 @@ namespace Files.App.UserControls
 			InitializeComponent();
 		}
 
+		public FrameworkElement AddressBarResizeHandleElement => AddressBarResizeHandle;
+
+		public void MoveStatusCenterButtonTo(Panel destination)
+		{
+			// Track the previous host because the button moves between tab-specific status bars.
+			if (_statusCenterButtonHost is { } previousHost && !ReferenceEquals(previousHost, destination))
+				previousHost.Children.Remove(ShowStatusCenterButton);
+			else if (_statusCenterButtonHost is null && RightSideActionsStackPanel.Children.Contains(ShowStatusCenterButton))
+				RightSideActionsStackPanel.Children.Remove(ShowStatusCenterButton);
+
+			if (!destination.Children.Contains(ShowStatusCenterButton))
+				destination.Children.Add(ShowStatusCenterButton);
+
+			_statusCenterButtonHost = destination;
+		}
+
 		// Methods
+
+		private void AddressBarResize_DragStarted(object sender, DragStartedEventArgs e)
+		{
+			if (AddressBarHostGrid is Grid parentGrid)
+				_addressBarResizeWidth = parentGrid.ColumnDefinitions[Grid.GetColumn(this)].ActualWidth;
+		}
+
+		private void AddressBarResize_DragDelta(object sender, DragDeltaEventArgs e)
+		{
+			if (AddressBarHostGrid is not Grid parentGrid)
+				return;
+
+			_addressBarResizeWidth = Math.Clamp(_addressBarResizeWidth + e.HorizontalChange, 340d, 900d);
+			parentGrid.ColumnDefinitions[Grid.GetColumn(this)].Width = new GridLength(_addressBarResizeWidth);
+		}
+
+		private void AddressBarResize_DragCompleted(object sender, DragCompletedEventArgs e)
+		{
+			if (AddressBarHostGrid is not Grid parentGrid)
+				return;
+
+			var column = parentGrid.ColumnDefinitions[Grid.GetColumn(this)];
+			var width = column.Width.GridUnitType == GridUnitType.Pixel ? column.Width.Value : column.ActualWidth;
+			userSettingsService.AppearanceSettingsService.NavigationToolbarWidth = Math.Clamp(width, 340d, 900d);
+		}
 
 		private void NavToolbar_Loaded(object sender, RoutedEventArgs e)
 			=> this.RunAfterNextRender(() => FindName(nameof(ListaryIntegration)));
+
+		private void AddressBarSplitter_ManipulationCompleted(object sender, ManipulationCompletedRoutedEventArgs e)
+		{
+			if (Parent is not Grid parentGrid)
+				return;
+
+			var column = parentGrid.ColumnDefinitions[Grid.GetColumn(this)];
+			var width = column.Width.GridUnitType == GridUnitType.Pixel ? column.Width.Value : column.ActualWidth;
+			if (double.IsFinite(width))
+				userSettingsService.AppearanceSettingsService.NavigationToolbarWidth = Math.Clamp(width, 340d, 900d);
+		}
 
 		private void NavToolbar_Loading(FrameworkElement _, object e)
 		{
