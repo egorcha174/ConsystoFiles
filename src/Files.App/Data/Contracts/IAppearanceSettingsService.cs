@@ -15,6 +15,9 @@ namespace Files.App.Data.Contracts
 		/// </summary>
 		double SidebarWidth { get; set; }
 
+		/// <summary>Gets or sets the width of the address/navigation bar in the title row.</summary>
+		double NavigationToolbarWidth { get; set; }
+
 		/// <summary>Gets or sets whether CAD thumbnail overall dimensions are visible.</summary>
 		bool ShowCadDimensions { get; set; }
 

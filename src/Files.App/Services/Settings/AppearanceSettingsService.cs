@@ -20,6 +20,12 @@ namespace Files.App.Services.Settings
 			set => Set(value);
 		}
 
+		public double NavigationToolbarWidth
+		{
+			get => Math.Clamp(Get(520d), 340d, 900d);
+			set => Set(Math.Clamp(value, 340d, 900d));
+		}
+
 		public bool ShowCadDimensions
 		{
 			get => Get(false);

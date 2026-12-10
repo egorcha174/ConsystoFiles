@@ -72,11 +72,13 @@ namespace Files.App.Views
 			App.AppModel.PropertyChanged += AppModel_PropertyChanged;
 
 			ApplySidebarWidthState();
+			AddressBarColumn.Width = new GridLength(UserSettingsService.AppearanceSettingsService.NavigationToolbarWidth);
 
 			// Realize the navigation controls before the first measure pass.
 			FindName(nameof(InnerNavigationToolbar));
 			FindName(nameof(TabControl));
 			FindName(nameof(NavToolbar));
+			NavToolbar.AddressBarHostGrid = TitleBarToolbarRow;
 			// Consysto fork: the Windows 11 look shows the system caption buttons instead of the traffic lights
 			if (!VisualStyle.IsMac)
 			{
@@ -87,8 +89,6 @@ namespace Files.App.Views
 				Grid.SetColumn(TitleBarToolbarRow, 0);
 				Grid.SetColumnSpan(TitleBarToolbarRow, 2);
 				TitleBarToolbarRow.Margin = new(12, 0, 8, 0);
-				TitleBarToolbarRow.ColumnDefinitions[0].Width = new GridLength(1, GridUnitType.Star);
-				TitleBarToolbarRow.ColumnDefinitions[1].Width = GridLength.Auto;
 			}
 
 			TitleBarDragSurface.SizeChanged += TitleBarElement_SizeChanged;
@@ -191,6 +191,7 @@ namespace Files.App.Views
 			var passthrough = new List<RectInt32>();
 			AddPassthrough(WindowButtons);
 			AddPassthrough(NavToolbar);
+			AddPassthrough(NavToolbar?.AddressBarResizeHandleElement);
 			AddPassthrough(InnerNavigationToolbar);
 			AddPassthrough(WindowCommandButtons);
 

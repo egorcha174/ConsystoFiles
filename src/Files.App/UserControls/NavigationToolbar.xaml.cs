@@ -28,6 +28,9 @@ namespace Files.App.UserControls
 
 		private (OmnibarMode Mode, string Text)? _pendingOmnibarText;
 
+		private double _addressBarResizeWidth;
+		public Grid? AddressBarHostGrid { get; set; }
+
 		// Properties
 
 		[GeneratedDependencyProperty]
@@ -49,7 +52,34 @@ namespace Files.App.UserControls
 			InitializeComponent();
 		}
 
+		public FrameworkElement AddressBarResizeHandleElement => AddressBarResizeHandle;
+
 		// Methods
+
+		private void AddressBarResize_DragStarted(object sender, DragStartedEventArgs e)
+		{
+			if (AddressBarHostGrid is Grid parentGrid)
+				_addressBarResizeWidth = parentGrid.ColumnDefinitions[Grid.GetColumn(this)].ActualWidth;
+		}
+
+		private void AddressBarResize_DragDelta(object sender, DragDeltaEventArgs e)
+		{
+			if (AddressBarHostGrid is not Grid parentGrid)
+				return;
+
+			_addressBarResizeWidth = Math.Clamp(_addressBarResizeWidth + e.HorizontalChange, 340d, 900d);
+			parentGrid.ColumnDefinitions[Grid.GetColumn(this)].Width = new GridLength(_addressBarResizeWidth);
+		}
+
+		private void AddressBarResize_DragCompleted(object sender, DragCompletedEventArgs e)
+		{
+			if (AddressBarHostGrid is not Grid parentGrid)
+				return;
+
+			var column = parentGrid.ColumnDefinitions[Grid.GetColumn(this)];
+			var width = column.Width.GridUnitType == GridUnitType.Pixel ? column.Width.Value : column.ActualWidth;
+			userSettingsService.AppearanceSettingsService.NavigationToolbarWidth = Math.Clamp(width, 340d, 900d);
+		}
 
 		private void NavToolbar_Loaded(object sender, RoutedEventArgs e)
 			=> this.RunAfterNextRender(() => FindName(nameof(ListaryIntegration)));

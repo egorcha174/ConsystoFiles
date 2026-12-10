@@ -154,9 +154,9 @@
 			Margin="0,0,8,0"
 			ColumnSpacing="8">
 			<Grid.ColumnDefinitions>
-				<!--  The address needs the larger share: the breadcrumb hides every folder once it runs out of room, while the command bar folds extra commands into its overflow menu.  -->
-				<ColumnDefinition Width="3*" MinWidth="360" />
-				<ColumnDefinition Width="2*" />
+				<!--  The address area is user-resizable; the remaining toolbar keeps the available space.  -->
+				<ColumnDefinition x:Name="AddressBarColumn" Width="520" MinWidth="340" />
+				<ColumnDefinition Width="*" MinWidth="100" />
 				<ColumnDefinition Width="Auto" />
 			</Grid.ColumnDefinitions>
 
