@@ -58,7 +58,12 @@ if (-not $Version) {
 }
 
 $vswhere = Join-Path ${env:ProgramFiles(x86)} 'Microsoft Visual Studio\Installer\vswhere.exe'
-$msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1
+$msbuild = if (Test-Path -LiteralPath $vswhere) { & $vswhere -latest -prerelease -products * -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' | Select-Object -First 1 } else { $null }
+if (-not $msbuild) {
+    $msbuild = Get-ChildItem 'C:\Program Files\Microsoft Visual Studio' -Recurse -Filter 'MSBuild.exe' -ErrorAction SilentlyContinue |
+        Where-Object { $_.DirectoryName -match '\\Bin$' } |
+        Select-Object -First 1 -ExpandProperty FullName
+}
 if (-not $msbuild) { throw 'MSBuild из Visual Studio не найден.' }
 
 # Компоновщик Native AOT ищет vswhere.exe в PATH (на агентах CI он там есть)
@@ -160,6 +165,7 @@ $arguments = @(
     '-p:RestorePackagesConfig=true', '-v:quiet', '-clp:ErrorsOnly', '-nologo',
     "-p:ConsystoParasolid=$(if ($WithParasolid) { 'true' } else { 'false' })"
 )
+if ($env:IlcUseEnvironmentalTools -eq 'true') { $arguments += '-p:IlcUseEnvironmentalTools=true' }
 if ($Unsigned) {
     $arguments += '-p:AppxPackageSigningEnabled=false'
 } else {
