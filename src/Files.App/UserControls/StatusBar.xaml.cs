@@ -28,12 +28,13 @@ namespace Files.App.UserControls
 		private double _lastGitIconWidth = 32d;
 		private double _lastEncodingWidth = 90d;
 		private double _lastEncodingIconWidth = 32d;
+		private const double ThumbnailSizeControlWidth = 156d;
 
 		private bool _remeasureQueued;
 
 		public ICommandManager Commands { get; } = Ioc.Default.GetRequiredService<ICommandManager>();
-		private readonly ILayoutSettingsService _layoutSettings = Ioc.Default.GetRequiredService<ILayoutSettingsService>();
-		private bool _syncingZoomSlider;
+
+		public IUserSettingsService UserSettingsService { get; } = Ioc.Default.GetRequiredService<IUserSettingsService>();
 
 		public StatusBarViewModel? StatusBarViewModel
 		{
@@ -67,39 +68,19 @@ namespace Files.App.UserControls
 		public StatusBar()
 		{
 			InitializeComponent();
-			SyncZoomSliderFromSettings();
-			_layoutSettings.PropertyChanged += LayoutSettings_PropertyChanged;
-			Unloaded += (_, _) => _layoutSettings.PropertyChanged -= LayoutSettings_PropertyChanged;
 		}
 
-		private void SyncZoomSliderFromSettings()
+		public bool ShowThumbnailSizeControl
 		{
-			_syncingZoomSlider = true;
-			try
-			{
-				ThumbnailZoomSlider.Value = Math.Clamp((int)_layoutSettings.GridViewSize, 1, 4);
-			}
-			finally
-			{
-				_syncingZoomSlider = false;
-			}
+			get => (bool)GetValue(ShowThumbnailSizeControlProperty);
+			set => SetValue(ShowThumbnailSizeControlProperty, value);
 		}
 
-		private void LayoutSettings_PropertyChanged(object? sender, PropertyChangedEventArgs e)
-		{
-			if (e.PropertyName == nameof(ILayoutSettingsService.GridViewSize))
-				DispatcherQueue?.TryEnqueue(SyncZoomSliderFromSettings);
-		}
+		public static readonly DependencyProperty ShowThumbnailSizeControlProperty =
+			DependencyProperty.Register(nameof(ShowThumbnailSizeControl), typeof(bool), typeof(StatusBar), new PropertyMetadata(false, OnShowThumbnailSizeControlChanged));
 
-		private void ThumbnailZoomSlider_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
-		{
-			if (_syncingZoomSlider)
-				return;
-
-			var target = (GridViewSizeKind)Math.Clamp((int)Math.Round(e.NewValue), 1, 4);
-			if (_layoutSettings.GridViewSize != target)
-				_layoutSettings.GridViewSize = target;
-		}
+		private static void OnShowThumbnailSizeControlChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+			=> ((StatusBar)d).QueueRemeasure();
 
 		public Visibility ToVisibility(bool value)
 			=> value ? Visibility.Visible : Visibility.Collapsed;
@@ -206,15 +187,16 @@ namespace Files.App.UserControls
 			var gitIconWidth = hasActions ? _lastGitIconWidth : 0d;
 			var encodingWidth = hasEncoding ? _lastEncodingWidth : 0d;
 			var encodingIconWidth = hasEncoding ? _lastEncodingIconWidth : 0d;
+			var thumbnailSizeWidth = ShowThumbnailSizeControl ? ThumbnailSizeControlWidth : 0d;
 
 			// The widest state that fits wins; expanding also requires the hysteresis width
 			double[] requiredWidths =
 			[
-				infoWidth + SectionGapWidth + actionsWidth + encodingWidth,
-				infoWidth + SectionGapWidth + actionsWidth + encodingIconWidth,
-				infoWidth + SectionGapWidth + gitButtonWidth + encodingIconWidth,
-				statusButtonWidth + SectionGapWidth + gitButtonWidth + encodingIconWidth,
-				statusIconWidth + SectionGapWidth + gitIconWidth + encodingIconWidth,
+				infoWidth + SectionGapWidth + actionsWidth + encodingWidth + thumbnailSizeWidth,
+				infoWidth + SectionGapWidth + actionsWidth + encodingIconWidth + thumbnailSizeWidth,
+				infoWidth + SectionGapWidth + gitButtonWidth + encodingIconWidth + thumbnailSizeWidth,
+				statusButtonWidth + SectionGapWidth + gitButtonWidth + encodingIconWidth + thumbnailSizeWidth,
+				statusIconWidth + SectionGapWidth + gitIconWidth + encodingIconWidth + thumbnailSizeWidth,
 				0d,
 			];
 

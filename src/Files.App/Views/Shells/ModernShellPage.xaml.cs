@@ -87,6 +87,8 @@ namespace Files.App.Views.Shells
 
 			StatusBar.StatusBarViewModel = contentPage?.StatusBarViewModel;
 			StatusBar.SelectedItemsPropertiesViewModel = contentPage?.SelectedItemsPropertiesViewModel;
+			StatusBar.ShowThumbnailSizeControl = contentPage is Files.App.Views.Layouts.GridLayoutPage gridPage
+				&& gridPage.FolderSettings?.LayoutMode == Files.App.Data.Enums.FolderLayoutModes.GridView;
 
 			// The view model's own triggers can all fire before this page's content is
 			// assigned (e.g. restoring a session inside an archive), so re-evaluate the

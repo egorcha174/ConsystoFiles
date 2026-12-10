@@ -15,6 +15,9 @@ namespace Files.App.Data.Contracts
 		/// </summary>
 		double SidebarWidth { get; set; }
 
+		/// <summary>Gets or sets whether CAD thumbnail overall dimensions are visible.</summary>
+		bool ShowCadDimensions { get; set; }
+
 		/// <summary>
 		/// Gets or sets a value indicating if the sidebar pane should be open or closed.
 		/// </summary>

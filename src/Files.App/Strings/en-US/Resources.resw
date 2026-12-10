@@ -5988,4 +5988,13 @@
   <data name="ConsystoUpdateDownloadFailed" xml:space="preserve">
     <value>Could not download or verify the new version. The release page will open so you can download the installer yourself.</value>
   </data>
+  <data name="ConsystoCadDimensions" xml:space="preserve">
+    <value>Dimensions</value>
+  </data>
+  <data name="ConsystoCadDimensionsTooltip" xml:space="preserve">
+    <value>Show or hide overall dimensions on supported CAD drawings</value>
+  </data>
+  <data name="ConsystoThumbnailSize" xml:space="preserve">
+    <value>Thumbnail size</value>
+  </data>
 </root>

@@ -20,6 +20,12 @@ namespace Files.App.Services.Settings
 			set => Set(value);
 		}
 
+		public bool ShowCadDimensions
+		{
+			get => Get(false);
+			set => Set(value);
+		}
+
 		public bool IsSidebarOpen
 		{
 			get => Get(true);

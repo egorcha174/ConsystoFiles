@@ -234,6 +234,23 @@
 				ToolTipService.ToolTip="{helpers:ResourceString Name=ConsystoMapNetworkDrive}">
 				<FontIcon FontSize="16" Glyph="&#xE8CE;" />
 			</Button>
+			<ToggleButton
+				x:Name="CadDimensionsTitleButton"
+				AutomationProperties.Name="{helpers:ResourceString Name=ConsystoCadDimensions}"
+				Click="CadDimensionsToggle_Click"
+				IsChecked="{x:Bind UserSettingsService.AppearanceSettingsService.ShowCadDimensions, Mode=TwoWay}"
+				Style="{StaticResource MacToolbarToggleButtonStyle}"
+				ToolTipService.ToolTip="{helpers:ResourceString Name=ConsystoCadDimensionsTooltip}">
+				<Viewbox Width="20" Height="20">
+					<Canvas Width="24" Height="24">
+						<Path
+							Data="M4,7 V4 M17,7 V4 M4,3 H17 M4,3 L6,1.5 M4,3 L6,4.5 M17,3 L15,1.5 M17,3 L15,4.5 M4,7 H17 V20 H4 Z M17,7 H20 M17,20 H20 M21,7 V20 M21,7 L19.5,9 M21,7 L22.5,9 M21,20 L19.5,18 M21,20 L22.5,18"
+							Stroke="{ThemeResource TextFillColorPrimaryBrush}"
+							StrokeLineJoin="Round"
+							StrokeThickness="1.1" />
+					</Canvas>
+				</Viewbox>
+			</ToggleButton>
 		</StackPanel>
 
 		<!--  Base Commands: only the "…" menu shows; context commands are inserted ahead of these in code-behind  -->

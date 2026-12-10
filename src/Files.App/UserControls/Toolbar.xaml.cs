@@ -50,6 +50,7 @@ namespace Files.App.UserControls
 			foreach (var cmd in Commands) cmd.PropertyChanged += Command_PropertyChanged;
 			RequestToolbarRefresh(true);
 			UserSettingsService.AppearanceSettingsService.PropertyChanged += AppearanceSettings_PropertyChanged;
+			Files.App.Cad.CadThumbnailService.SetDimensionsVisible(UserSettingsService.AppearanceSettingsService.ShowCadDimensions);
 		}
 
 		private void Toolbar_Unloaded(object sender, RoutedEventArgs e)
@@ -110,8 +111,17 @@ namespace Files.App.UserControls
 
 		private void AppearanceSettings_PropertyChanged(object? sender, PropertyChangedEventArgs e)
 		{
+			if (e.PropertyName is nameof(IAppearanceSettingsService.ShowCadDimensions))
+				Files.App.Cad.CadThumbnailService.SetDimensionsVisible(UserSettingsService.AppearanceSettingsService.ShowCadDimensions);
+
 			if (e.PropertyName is nameof(IAppearanceSettingsService.CustomToolbarItems))
 				RequestToolbarRefresh(true);
+		}
+
+		private void CadDimensionsToggle_Click(object sender, RoutedEventArgs e)
+		{
+			if (sender is Microsoft.UI.Xaml.Controls.Primitives.ToggleButton toggle)
+				UserSettingsService.AppearanceSettingsService.ShowCadDimensions = toggle.IsChecked == true;
 		}
 
 		private async void EditTagsMenu_TagsChanged(object? sender, EventArgs e)

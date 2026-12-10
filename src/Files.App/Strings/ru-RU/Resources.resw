@@ -5987,4 +5987,13 @@
   <data name="ConsystoUpdateDownloadFailed" xml:space="preserve">
     <value>Не удалось скачать или проверить новую версию. Откроется страница выпуска — скачайте установщик оттуда.</value>
   </data>
+  <data name="ConsystoCadDimensions" xml:space="preserve">
+    <value>Размеры</value>
+  </data>
+  <data name="ConsystoCadDimensionsTooltip" xml:space="preserve">
+    <value>Показывать или скрывать габаритные размеры поддерживаемых CAD-чертежей</value>
+  </data>
+  <data name="ConsystoThumbnailSize" xml:space="preserve">
+    <value>Размер миниатюр</value>
+  </data>
 </root>

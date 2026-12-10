@@ -23,6 +23,8 @@
 
 			<converters:NullToTrueConverter x:Key="NullToFalseConverter" Inverse="True" />
 			<converters:NullToVisibilityCollapsedConverter x:Key="NullToVisibilityCollapsedConverter" />
+			<converters:GenericEnumConverter x:Key="GenericEnumConverter" />
+			<converters:EnumToHumanizedConverter x:Key="GridViewSizeKindEnumToHumanizedConverter" EnumTypeName="GridViewSizeKind" />
 		</ResourceDictionary>
 	</UserControl.Resources>
 
@@ -605,34 +607,45 @@
 			</Button>
 		</Grid>
 
-		<!--  Thumbnail / Grid zoom slider  -->
+		<!--  Compact thumbnail scale control: small/large previews flank a quiet Fluent slider.  -->
 		<StackPanel
-			x:Name="ThumbnailZoomArea"
+			x:Name="ThumbnailSizeArea"
 			Grid.Column="3"
-			Margin="6,0,0,0"
+			Margin="8,0,6,0"
 			VerticalAlignment="Center"
 			Orientation="Horizontal"
-			Spacing="6">
+			SizeChanged="Content_SizeChanged"
+			Spacing="6"
+			Visibility="{x:Bind ToVisibility(ShowThumbnailSizeControl), Mode=OneWay}">
 			<Border
-				Width="1"
-				Height="18"
-				Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
-			<FontIcon
+				Width="9"
+				Height="9"
 				VerticalAlignment="Center"
-				FontSize="12"
-				Foreground="{ThemeResource TextFillColorSecondaryBrush}"
-				Glyph="&#xE8A9;" />
+				BorderBrush="{ThemeResource TextFillColorSecondaryBrush}"
+				BorderThickness="1"
+				CornerRadius="1.5" />
 			<Slider
-				x:Name="ThumbnailZoomSlider"
-				Width="88"
-				VerticalAlignment="Center"
-				IsThumbToolTipEnabled="False"
-				Maximum="4"
+				x:Name="ThumbnailSizeSlider"
+				Width="104"
+				Height="24"
+				Padding="0"
+				AutomationProperties.Name="{helpers:ResourceString Name=ConsystoThumbnailSize}"
+				Maximum="12"
 				Minimum="1"
-				SnapsTo="StepValues"
+				SnapsTo="Ticks"
 				StepFrequency="1"
+				ThumbToolTipValueConverter="{StaticResource GridViewSizeKindEnumToHumanizedConverter}"
 				TickFrequency="1"
-				ValueChanged="ThumbnailZoomSlider_ValueChanged" />
+				TickPlacement="None"
+				ToolTipService.ToolTip="{helpers:ResourceString Name=ConsystoThumbnailSize}"
+				Value="{x:Bind UserSettingsService.LayoutSettingsService.GridViewSize, Mode=TwoWay, Converter={StaticResource GenericEnumConverter}, ConverterParameter='1-1,2-2,3-3,4-4,5-5,6-6,7-7,8-8,9-9,10-10,11-11,12-12'}" />
+			<Border
+				Width="15"
+				Height="15"
+				VerticalAlignment="Center"
+				BorderBrush="{ThemeResource TextFillColorSecondaryBrush}"
+				BorderThickness="1"
+				CornerRadius="2" />
 		</StackPanel>
 
 		<VisualStateManager.VisualStateGroups>
@@ -683,6 +696,7 @@
 						<Setter Target="StatusButton.Visibility" Value="Visible" />
 						<Setter Target="StatusButtonLabel.Visibility" Value="Collapsed" />
 						<Setter Target="GitOverflowButtonLabel.Visibility" Value="Collapsed" />
+						<Setter Target="ThumbnailSizeArea.Visibility" Value="Collapsed" />
 					</VisualState.Setters>
 				</VisualState>
 			</VisualStateGroup>

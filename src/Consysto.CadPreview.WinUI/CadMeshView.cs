@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.Globalization;
 using System.Numerics;
+using Consysto.CadPreview.Annotations;
 using Consysto.CadPreview.Mesh;
 using Microsoft.Graphics.Canvas;
 using Microsoft.Graphics.Canvas.Geometry;
@@ -79,6 +80,8 @@ public sealed partial class CadMeshView : UserControl
     private MeshPick? _hover;
     private MeshCircle? _hoverHole;
     private string? _notice;
+    private DimensionAnnotationDocument? _annotationDocument;
+    private bool _annotationsEdited;
 
     public CadMeshView()
     {
@@ -87,10 +90,12 @@ public sealed partial class CadMeshView : UserControl
 
         _boundsButton = ToolbarToggle("⬚");
         _boundsButton.Click += (_, _) => UpdateOverlay();
-        _toolButtons = [ToolbarToggle("↔"), ToolbarToggle("⌀"), ToolbarToggle("∠")];
+        _toolButtons = [ToolbarToggle("↔"), ToolbarToggle("R"), ToolbarToggle("∠"), ToolbarToggle("Ø")];
+        string[] toolTips = ["Линейный размер", "Радиус", "Угол между поверхностями", "Диаметр"];
         for (int i = 0; i < _toolButtons.Length; i++)
         {
             var tool = (MeasureTool)(i + 1);
+            ToolTipService.SetToolTip(_toolButtons[i], toolTips[i]);
             _toolButtons[i].Click += (_, _) => SelectTool(_tool == tool ? MeasureTool.None : tool);
         }
 
@@ -176,12 +181,14 @@ public sealed partial class CadMeshView : UserControl
         Distance,
         Radius,
         Angle,
+        Diameter,
     }
 
     private enum MeasurementKind
     {
         Distance,
         Circle,
+        Diameter,
         Angle,
     }
 
@@ -190,12 +197,82 @@ public sealed partial class CadMeshView : UserControl
     /// <param name="Holes">With a distance: the holes it was measured between the centres of.</param>
     private sealed record Measurement(MeasurementKind Kind, Vector3[] Points, MeshCircle? Circle, string Label, string Detail, MeshCircle[]? Holes = null);
 
+    /// <summary>Saved model-space dimensions supplied by the host; persistence remains outside the viewer.</summary>
+    public DimensionAnnotationDocument? AnnotationDocument
+    {
+        get => _annotationDocument;
+        set
+        {
+            // Loading is asynchronous; do not let a late disk read replace dimensions the user has just placed.
+            if (_annotationsEdited)
+                return;
+            _annotationDocument = value;
+            _measurements.Clear();
+            if (_mesh is { } mesh && value is not null)
+            {
+                foreach (var dimension in value.Dimensions)
+                {
+                    if (dimension.Space != AnnotationSpace.Model3D || dimension.AnchorPoints.Length == 0 ||
+                        dimension.AnchorPoints.Any(point => point.Length != 3))
+                        continue;
+
+                    Vector3 Point(int index) => new(
+                        (float)dimension.AnchorPoints[index][0],
+                        (float)dimension.AnchorPoints[index][1],
+                        (float)dimension.AnchorPoints[index][2]);
+
+                    string label = dimension.LabelOverride ?? string.Empty;
+                    switch (dimension.Kind)
+                    {
+                        case DimensionKind.Linear when dimension.AnchorPoints.Length >= 2:
+                        {
+                            var first = Point(0);
+                            var second = Point(1);
+                            if (string.IsNullOrEmpty(label))
+                                label = FormatLength(Vector3.Distance(first, second) * (float)mesh.Units.Millimeters) + " " + _text.Millimeters;
+                            _measurements.Add(new Measurement(MeasurementKind.Distance, [first, second], null, label, label));
+                            break;
+                        }
+                        case DimensionKind.Radius or DimensionKind.Diameter when dimension.AnchorPoints.Length >= 3:
+                        {
+                            var center = Point(0);
+                            var normalVector = Point(1) - center;
+                            var radialVector = Point(2) - center;
+                            if (normalVector.LengthSquared() < 1e-10f || radialVector.LengthSquared() < 1e-10f)
+                                break;
+                            var circle = new MeshCircle(center, Vector3.Normalize(normalVector), radialVector.Length());
+                            if (string.IsNullOrEmpty(label))
+                                label = dimension.Kind == DimensionKind.Diameter
+                                    ? "Ø " + FormatLength(circle.Radius * 2 * (float)mesh.Units.Millimeters)
+                                    : "R " + FormatLength(circle.Radius * (float)mesh.Units.Millimeters);
+                            var kind = dimension.Kind == DimensionKind.Diameter ? MeasurementKind.Diameter : MeasurementKind.Circle;
+                            _measurements.Add(new Measurement(kind, [center], circle, label, label));
+                            break;
+                        }
+                        case DimensionKind.Angular when dimension.AnchorPoints.Length >= 4:
+                        {
+                            var points = Enumerable.Range(0, dimension.AnchorPoints.Length).Select(Point).ToArray();
+                            if (string.IsNullOrEmpty(label))
+                                label = "∠";
+                            _measurements.Add(new Measurement(MeasurementKind.Angle, points, null, label, label));
+                            break;
+                        }
+                    }
+                }
+            }
+            UpdateOverlay();
+        }
+    }
+
+    public event Action<DimensionAnnotationDocument>? AnnotationsChanged;
+
     public Mesh3D? Mesh
     {
         get => _mesh;
         set
         {
             _mesh = value;
+            _annotationsEdited = false;
             _measure = null;
             _measurePreparing = false;
             ClearPending();
@@ -481,6 +558,7 @@ public sealed partial class CadMeshView : UserControl
         ClearPending();
         _measurements.Clear();
         _notice = null;
+        SaveAnnotations();
         UpdateOverlay();
     }
 
@@ -513,7 +591,12 @@ public sealed partial class CadMeshView : UserControl
                     string value = degrees.ToString("0.#", CultureInfo.CurrentCulture);
                     AddMeasurement(new Measurement(
                         MeasurementKind.Angle,
-                        [_pending[0].Point, _pending[1].Point],
+                        [
+                            _pending[0].Point,
+                            _pending[0].Point + _pending[0].Normal,
+                            _pending[1].Point,
+                            _pending[1].Point + _pending[1].Normal,
+                        ],
                         null,
                         value + "°",
                         string.Format(CultureInfo.CurrentCulture, _text.AngleFormat, value)));
@@ -522,10 +605,11 @@ public sealed partial class CadMeshView : UserControl
                 break;
 
             case MeasureTool.Radius:
+            case MeasureTool.Diameter:
                 // One click on a round edge or face is enough; elsewhere the circle is taken through three points.
                 if (_pending.Count == 0 && measure.FindCircle(pick) is { } found)
                 {
-                    AddMeasurement(CircleMeasurement(found));
+                    AddMeasurement(CircleMeasurement(found, _tool == MeasureTool.Diameter));
                     break;
                 }
 
@@ -533,7 +617,7 @@ public sealed partial class CadMeshView : UserControl
                 if (_pending.Count == 3)
                 {
                     if (MeshMeasure.CircleThrough(_pending[0].Point, _pending[1].Point, _pending[2].Point) is { } circle)
-                        AddMeasurement(CircleMeasurement(circle));
+                        AddMeasurement(CircleMeasurement(circle, _tool == MeasureTool.Diameter));
                     else
                         ClearPending();
                 }
@@ -552,6 +636,64 @@ public sealed partial class CadMeshView : UserControl
     {
         ClearPending();
         _measurements.Add(measurement);
+        SaveAnnotations();
+    }
+
+    private void SaveAnnotations()
+    {
+        if (_mesh is null)
+            return;
+
+        var dimensions = new List<DimensionAnnotation>(_measurements.Count);
+        foreach (var measurement in _measurements)
+        {
+            double[] Coordinates(Vector3 point) => [(double)point.X, point.Y, point.Z];
+            DimensionAnnotation? annotation = measurement.Kind switch
+            {
+                MeasurementKind.Distance when measurement.Points.Length >= 2 => new DimensionAnnotation
+                {
+                    Space = AnnotationSpace.Model3D,
+                    Kind = DimensionKind.Linear,
+                    AnchorPoints = [Coordinates(measurement.Points[0]), Coordinates(measurement.Points[1])],
+                    Placement = Coordinates((measurement.Points[0] + measurement.Points[1]) / 2),
+                    LabelOverride = measurement.Label,
+                },
+                MeasurementKind.Circle or MeasurementKind.Diameter when measurement.Circle is { } circle => new DimensionAnnotation
+                {
+                    Space = AnnotationSpace.Model3D,
+                    Kind = measurement.Kind == MeasurementKind.Diameter ? DimensionKind.Diameter : DimensionKind.Radius,
+                    AnchorPoints =
+                    [
+                        Coordinates(circle.Center),
+                        Coordinates(circle.Center + circle.Normal),
+                        Coordinates(circle.Center + Vector3.Normalize(Vector3.Cross(circle.Normal, MathF.Abs(circle.Normal.X) < 0.9f ? Vector3.UnitX : Vector3.UnitY)) * circle.Radius),
+                    ],
+                    Placement = Coordinates(circle.Center),
+                    LabelOverride = measurement.Label,
+                },
+                MeasurementKind.Angle when measurement.Points.Length >= 4 => new DimensionAnnotation
+                {
+                    Space = AnnotationSpace.Model3D,
+                    Kind = DimensionKind.Angular,
+                    AnchorPoints = measurement.Points.Take(4).Select(Coordinates).ToArray(),
+                    Placement = Coordinates((measurement.Points[0] + measurement.Points[2]) / 2),
+                    LabelOverride = measurement.Label,
+                },
+                _ => null,
+            };
+            if (annotation is not null)
+                dimensions.Add(annotation);
+        }
+
+        _annotationsEdited = true;
+        var document = new DimensionAnnotationDocument
+        {
+            SourceIdentity = _annotationDocument?.SourceIdentity ?? "unsaved",
+            GeometryFingerprint = _annotationDocument?.GeometryFingerprint,
+            Dimensions = dimensions,
+        };
+        _annotationDocument = document;
+        AnnotationsChanged?.Invoke(document);
     }
 
     private Measurement DistanceBetween(Vector3 a, MeshCircle? first, Vector3 b, MeshCircle? second)
@@ -609,16 +751,16 @@ public sealed partial class CadMeshView : UserControl
             holes);
     }
 
-    private Measurement CircleMeasurement(MeshCircle circle)
+    private Measurement CircleMeasurement(MeshCircle circle, bool diameter)
     {
         float radius = circle.Radius * (float)_mesh!.Units.Millimeters;
         string r = FormatLength(radius);
         string d = FormatLength(radius * 2);
         return new Measurement(
-            MeasurementKind.Circle,
+            diameter ? MeasurementKind.Diameter : MeasurementKind.Circle,
             [circle.Center],
             circle,
-            "R " + r + " · ⌀ " + d,
+            diameter ? "Ø " + d : "R " + r + " · ⌀ " + d,
             string.Format(CultureInfo.CurrentCulture, _text.RadiusFormat, r, d, _text.Millimeters));
     }
 
@@ -690,7 +832,7 @@ public sealed partial class CadMeshView : UserControl
             Vector2 anchor;
             switch (measurement.Kind)
             {
-                case MeasurementKind.Circle when measurement.Circle is { } circle:
+                case MeasurementKind.Circle or MeasurementKind.Diameter when measurement.Circle is { } circle:
                     DrawCircle(session, projection, circle, accent);
                     anchor = projection.ToScreen(circle.Center);
                     DrawCross(session, anchor, accent);
@@ -699,12 +841,29 @@ public sealed partial class CadMeshView : UserControl
                     var a = projection.ToScreen(measurement.Points[0]);
                     var b = projection.ToScreen(measurement.Points[1]);
                     if (measurement.Kind == MeasurementKind.Distance)
+                    {
                         session.DrawLine(a, b, accent, 2f);
+                        DrawPoint(session, a, accent);
+                        DrawPoint(session, b, accent);
+                        anchor = (a + b) / 2;
+                    }
+                    else if (measurement.Kind == MeasurementKind.Angle && measurement.Points.Length >= 4)
+                    {
+                        var c = projection.ToScreen(measurement.Points[2]);
+                        var d = projection.ToScreen(measurement.Points[3]);
+                        session.DrawLine(a, b, accent, 1.5f, DashedStroke);
+                        session.DrawLine(c, d, accent, 1.5f, DashedStroke);
+                        DrawPoint(session, a, accent);
+                        DrawPoint(session, c, accent);
+                        anchor = (a + c) / 2;
+                    }
                     else
+                    {
                         session.DrawLine(a, b, accent, 1f, DashedStroke);
-                    DrawPoint(session, a, accent);
-                    DrawPoint(session, b, accent);
-                    anchor = (a + b) / 2;
+                        DrawPoint(session, a, accent);
+                        DrawPoint(session, b, accent);
+                        anchor = (a + b) / 2;
+                    }
                     break;
             }
 
