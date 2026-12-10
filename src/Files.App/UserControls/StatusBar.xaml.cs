@@ -32,6 +32,8 @@ namespace Files.App.UserControls
 		private bool _remeasureQueued;
 
 		public ICommandManager Commands { get; } = Ioc.Default.GetRequiredService<ICommandManager>();
+		private readonly ILayoutSettingsService _layoutSettings = Ioc.Default.GetRequiredService<ILayoutSettingsService>();
+		private bool _syncingZoomSlider;
 
 		public StatusBarViewModel? StatusBarViewModel
 		{
@@ -65,6 +67,38 @@ namespace Files.App.UserControls
 		public StatusBar()
 		{
 			InitializeComponent();
+			SyncZoomSliderFromSettings();
+			_layoutSettings.PropertyChanged += LayoutSettings_PropertyChanged;
+			Unloaded += (_, _) => _layoutSettings.PropertyChanged -= LayoutSettings_PropertyChanged;
+		}
+
+		private void SyncZoomSliderFromSettings()
+		{
+			_syncingZoomSlider = true;
+			try
+			{
+				ThumbnailZoomSlider.Value = Math.Clamp((int)_layoutSettings.GridViewSize, 1, 4);
+			}
+			finally
+			{
+				_syncingZoomSlider = false;
+			}
+		}
+
+		private void LayoutSettings_PropertyChanged(object? sender, PropertyChangedEventArgs e)
+		{
+			if (e.PropertyName == nameof(ILayoutSettingsService.GridViewSize))
+				DispatcherQueue?.TryEnqueue(SyncZoomSliderFromSettings);
+		}
+
+		private void ThumbnailZoomSlider_ValueChanged(object sender, Microsoft.UI.Xaml.Controls.Primitives.RangeBaseValueChangedEventArgs e)
+		{
+			if (_syncingZoomSlider)
+				return;
+
+			var target = (GridViewSizeKind)Math.Clamp((int)Math.Round(e.NewValue), 1, 4);
+			if (_layoutSettings.GridViewSize != target)
+				_layoutSettings.GridViewSize = target;
 		}
 
 		public Visibility ToVisibility(bool value)

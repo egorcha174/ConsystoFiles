@@ -1,0 +1,38 @@
+diff --git a/SevenZip/NativeMethods.cs b/SevenZip/NativeMethods.cs
+index 9478965..60ffb30 100644
+--- a/SevenZip/NativeMethods.cs
++++ b/SevenZip/NativeMethods.cs
+@@ -13,7 +13,32 @@ namespace SevenZip
+         public static partial IntPtr LoadLibrary(string fileName);
+ #else
+         [LibraryImport("api-ms-win-core-libraryloader-l2-1-0.dll", EntryPoint = "LoadPackagedLibrary", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
+-        public static partial IntPtr LoadLibrary(string libraryName, int reserved = 0);
++        private static partial IntPtr LoadPackagedLibrary(string libraryName, int reserved);
++
++        [LibraryImport("kernel32.dll", EntryPoint = "LoadLibraryExW", SetLastError = true, StringMarshalling = StringMarshalling.Utf16)]
++        private static partial IntPtr LoadLibraryEx(string fileName, IntPtr file, uint flags);
++
++        private const int APPMODEL_ERROR_NO_PACKAGE = 15700;
++        private const uint LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR = 0x00000100;
++        private const uint LOAD_LIBRARY_SEARCH_DEFAULT_DIRS = 0x00001000;
++
++        /// <summary>
++        /// Loads the 7-zip library. LoadPackagedLibrary works only in a packaged (MSIX) process;
++        /// an unpackaged process (regular installer, portable copy) loads it from the application folder.
++        /// </summary>
++        public static IntPtr LoadLibrary(string libraryName, int reserved = 0)
++        {
++            var handle = LoadPackagedLibrary(libraryName, reserved);
++            if (handle != IntPtr.Zero || Marshal.GetLastPInvokeError() != APPMODEL_ERROR_NO_PACKAGE)
++            {
++                return handle;
++            }
++
++            var path = System.IO.Path.IsPathRooted(libraryName)
++                ? libraryName
++                : System.IO.Path.Combine(AppContext.BaseDirectory, libraryName);
++            return LoadLibraryEx(path, IntPtr.Zero, LOAD_LIBRARY_SEARCH_DLL_LOAD_DIR | LOAD_LIBRARY_SEARCH_DEFAULT_DIRS);
++        }
+ #endif
+ 
+ #if DESKTOP

@@ -605,6 +605,36 @@
 			</Button>
 		</Grid>
 
+		<!--  Thumbnail / Grid zoom slider  -->
+		<StackPanel
+			x:Name="ThumbnailZoomArea"
+			Grid.Column="3"
+			Margin="6,0,0,0"
+			VerticalAlignment="Center"
+			Orientation="Horizontal"
+			Spacing="6">
+			<Border
+				Width="1"
+				Height="18"
+				Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
+			<FontIcon
+				VerticalAlignment="Center"
+				FontSize="12"
+				Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+				Glyph="&#xE8A9;" />
+			<Slider
+				x:Name="ThumbnailZoomSlider"
+				Width="88"
+				VerticalAlignment="Center"
+				IsThumbToolTipEnabled="False"
+				Maximum="4"
+				Minimum="1"
+				SnapsTo="StepValues"
+				StepFrequency="1"
+				TickFrequency="1"
+				ValueChanged="ThumbnailZoomSlider_ValueChanged" />
+		</StackPanel>
+
 		<VisualStateManager.VisualStateGroups>
 			<VisualStateGroup x:Name="ResponsiveStates">
 				<VisualState x:Name="NormalState" />

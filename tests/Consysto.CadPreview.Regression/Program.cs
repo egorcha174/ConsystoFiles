@@ -30,7 +30,33 @@ Check(resized.Pixels.Length == 80 * 60 * 4, "small preview releases oversized ou
 var minimum = rasterizer.RenderFrame(Mesh3D.Empty, 0, -1, MeshView.Home, MeshFit.Sphere, 0);
 Check(minimum.Width == 1 && minimum.Height == 1 && minimum.Pixels.Length == 4, "empty control dimensions are safe");
 
+foreach (var mode in Enum.GetValues<MeshRenderMode>())
+{
+	var modeFrame = rasterizer.RenderFrame(mesh, 160, 120, MeshView.Home, MeshFit.Sphere, 2, mode);
+	Check(modeFrame.Width == 160 && modeFrame.Height == 120, $"render mode {mode} keeps dimensions");
+	Check(modeFrame.Pixels.Where((_, i) => i % 4 == 3).Any(alpha => alpha != 0), $"render mode {mode} draws visible pixels");
+}
+
 Console.WriteLine($"PASS: {checks} checks");
+
+foreach (var arg in args)
+{
+	if (!File.Exists(arg))
+		continue;
+	var content = Consysto.CadPreview.CadPreviewSource.Load(arg);
+	if (content.Drawing is { } drw)
+	{
+		Check(drw.Primitives.Count > 0 && !drw.Bounds.IsEmpty, $"CAD drawing loaded from {Path.GetFileName(arg)}");
+		Console.WriteLine($"LOADED 2D {Path.GetFileName(arg)}: {drw.Primitives.Count} primitives, size=({drw.Bounds.Width:0.##} x {drw.Bounds.Height:0.##}) mm");
+	}
+	else
+	{
+		Check(content.Mesh is { IsEmpty: false }, $"Inventor/CAD mesh loaded from {Path.GetFileName(arg)}");
+		var m = content.Mesh!;
+		var size = m.Max - m.Min;
+		Console.WriteLine($"LOADED {Path.GetFileName(arg)}: {m.TriangleCount} tris, size=({size.X:0.##}, {size.Y:0.##}, {size.Z:0.##}) mm");
+	}
+}
 
 void Check(bool condition, string description)
 {

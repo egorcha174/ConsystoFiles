@@ -50,10 +50,12 @@ public sealed partial class CadMeshView : UserControl
     private readonly ToggleButton _boundsButton;
     private readonly ToggleButton[] _toolButtons;
     private readonly Button _clearButton;
+    private readonly Button _modeButton;
     private readonly TextBlock _status = new() { IsTextSelectionEnabled = true, TextWrapping = TextWrapping.Wrap };
     private readonly Border _statusBar;
     private Mesh3D? _mesh;
     private MeshView _view = MeshView.Home;
+    private MeshRenderMode _renderMode = MeshRenderMode.Shaded;
     private bool _interacting;
     private float _interactiveResolution = 1f;
     private DragMode _drag;
@@ -63,7 +65,7 @@ public sealed partial class CadMeshView : UserControl
 
     // The last frame, kept so overlays and hover marks repaint without rasterizing the model again.
     private CanvasBitmap? _frame;
-    private (MeshView View, int Width, int Height, bool Interacting) _frameKey;
+    private (MeshView View, int Width, int Height, bool Interacting, MeshRenderMode Mode) _frameKey;
 
     private CadMeasureText _text = new();
     private MeasureTool _tool;
@@ -95,6 +97,8 @@ public sealed partial class CadMeshView : UserControl
         _clearButton = new Button { Content = "✕", Padding = new Thickness(8, 2, 8, 4), MinWidth = 32 };
         _clearButton.Click += (_, _) => ClearMeasurements();
 
+        _modeButton = CreateModeButton();
+
         var toolbar = new StackPanel
         {
             Orientation = Orientation.Horizontal,
@@ -107,6 +111,7 @@ public sealed partial class CadMeshView : UserControl
         foreach (var button in _toolButtons)
             toolbar.Children.Add(button);
         toolbar.Children.Add(_clearButton);
+        toolbar.Children.Add(_modeButton);
 
         _statusBar = new Border
         {
@@ -253,12 +258,12 @@ public sealed partial class CadMeshView : UserControl
         float pixelsPerDip = (float)(sender.XamlRoot?.RasterizationScale ?? 1.0) * (_interacting ? _interactiveResolution : 1f);
         int width = Math.Max(1, (int)(sender.ActualWidth * pixelsPerDip));
         int height = Math.Max(1, (int)(sender.ActualHeight * pixelsPerDip));
-        var key = (_view, width, height, _interacting);
+        var key = (_view, width, height, _interacting, _renderMode);
         if (_frame is null || key != _frameKey)
         {
             var view = _view with { PanX = _view.PanX * pixelsPerDip, PanY = _view.PanY * pixelsPerDip };
             var watch = Stopwatch.StartNew();
-            var image = _rasterizer.RenderFrame(_mesh, width, height, view, MeshFit.Sphere, supersample: _interacting ? 1 : 2);
+            var image = _rasterizer.RenderFrame(_mesh, width, height, view, MeshFit.Sphere, supersample: _interacting ? 1 : 2, _renderMode);
             if (_interacting)
                 AdaptResolution(watch.Elapsed.TotalMilliseconds);
 
@@ -275,6 +280,38 @@ public sealed partial class CadMeshView : UserControl
             CanvasImageInterpolation.Linear);
 
         DrawOverlay(args.DrawingSession, Projection());
+    }
+
+    private Button CreateModeButton()
+    {
+        var flyout = new MenuFlyout();
+        (MeshRenderMode Mode, string Label)[] modes =
+        [
+            (MeshRenderMode.Shaded, "Shaded"),
+            (MeshRenderMode.ShadedWithEdges, "Shaded + Edges"),
+            (MeshRenderMode.Arctic, "Arctic"),
+            (MeshRenderMode.Technical, "Technical"),
+            (MeshRenderMode.XRay, "X-Ray"),
+            (MeshRenderMode.Wireframe, "Wireframe"),
+        ];
+
+        var button = new Button { Content = "Shaded", Padding = new Thickness(8, 2, 8, 4), MinWidth = 32, Flyout = flyout };
+        foreach (var (mode, label) in modes)
+        {
+            var item = new ToggleMenuFlyoutItem { Text = label, IsChecked = mode == _renderMode };
+            item.Click += (_, _) =>
+            {
+                _renderMode = mode;
+                button.Content = label;
+                foreach (var entry in flyout.Items.OfType<ToggleMenuFlyoutItem>())
+                    entry.IsChecked = ReferenceEquals(entry, item);
+                DropFrame();
+                _canvas.Invalidate();
+            };
+            flyout.Items.Add(item);
+        }
+
+        return button;
     }
 
     private void DropFrame()

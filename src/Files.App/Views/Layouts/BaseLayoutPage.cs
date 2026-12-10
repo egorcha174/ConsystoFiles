@@ -6,6 +6,7 @@ using Files.App.Controls;
 using Files.App.Helpers.ContextFlyouts;
 using Files.App.UserControls.Menus;
 using Files.App.ViewModels.Layouts;
+using Microsoft.Extensions.Logging;
 using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Controls;
 using Microsoft.UI.Xaml.Controls.Primitives;
@@ -679,11 +680,17 @@ namespace Files.App.Views.Layouts
 					ItemManipulationModel.SetSelectedItem(li);
 
 				if (!IsItemSelected)
+				{
+					App.Logger.LogInformation("Item context menu left empty: no item selected (target {Target}).", (sender as MenuFlyout)?.Target?.GetType().Name);
 					return;
+				}
 
 				var selectedItems = SelectedItems;
 				if (selectedItems is null or { Count: 0 })
+				{
+					App.Logger.LogInformation("Item context menu left empty: selection list is empty.");
 					return;
+				}
 
 				shiftPressed = Microsoft.UI.Input.InputKeyboardSource.GetKeyStateForCurrentThread(VirtualKey.Shift).HasFlag(Windows.UI.Core.CoreVirtualKeyStates.Down);
 				SelectedItemsPropertiesViewModel.CheckAllFileExtensions(selectedItems.Select(x => x.FileExtension).ToList());
@@ -752,7 +759,7 @@ namespace Files.App.Views.Layouts
 			}
 			catch (Exception error)
 			{
-				Debug.WriteLine(error);
+				App.Logger.LogWarning(error, "Failed to build the item context menu.");
 			}
 		}
 
@@ -988,7 +995,7 @@ namespace Files.App.Views.Layouts
 			}
 			catch (Exception error)
 			{
-				Debug.WriteLine(error);
+				App.Logger.LogWarning(error, "Failed to build the background context menu.");
 			}
 		}
 

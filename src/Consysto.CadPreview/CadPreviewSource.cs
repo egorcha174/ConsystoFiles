@@ -49,7 +49,7 @@ public enum HostDrawnKind
 
 public static class CadPreviewSource
 {
-    private static readonly string[] DrawingExtensions = [".dxf", ".dwg"];
+    private static readonly string[] DrawingExtensions = [".dxf", ".dwg", ".lxds"];
     private static readonly string[] MeshExtensions = [".stl", ".obj", ".3mf"];
 
     public static bool IsSupported(string? extension)
@@ -57,9 +57,12 @@ public static class CadPreviewSource
             && (DrawingExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase)
                 || MeshExtensions.Contains(extension, StringComparer.OrdinalIgnoreCase)
                 || InventorPreviewReader.IsSupported(extension)
+                || InventorMeshSource.IsSupported(extension)
                 || SolidWorksPreviewReader.IsSupported(extension)
+                || SolidWorksMeshSource.IsSupported(extension)
                 || CadMeshSource.IsSupported(extension)
                 || KompasPreviewReader.IsSupported(extension)
+                || KompasMeshSource.IsSupported(extension)
                 || ArtworkPreviewReader.IsSupported(extension)
                 || extension.Equals(".svg", StringComparison.OrdinalIgnoreCase)
                 || FusionPreviewReader.IsSupported(extension)
@@ -73,9 +76,10 @@ public static class CadPreviewSource
     /// </summary>
     public static bool ShowsStoredPicture(string? extension)
         => extension is not null
-            && (InventorPreviewReader.IsSupported(extension)
+            && ((InventorPreviewReader.IsSupported(extension) && !InventorMeshSource.IsSupported(extension))
                 || SolidWorksPreviewReader.IsSupported(extension)
                 || KompasPreviewReader.IsSupported(extension)
+                || KompasMeshSource.IsSupported(extension)
                 || FusionPreviewReader.IsSupported(extension));
 
     /// <summary>
@@ -124,6 +128,10 @@ public static class CadPreviewSource
                     return new CadPreviewContent { Drawing = toolpath };
                 return new CadPreviewContent { Image = GcodeReader.Read(path).Thumbnail };
 
+            case ".lxds":
+                var lxdsDrawing = LxdsDrawingReader.Load(path);
+                return lxdsDrawing.Primitives.Count > 0 ? new CadPreviewContent { Drawing = lxdsDrawing } : new CadPreviewContent();
+
             case ".dxf":
             case ".dwg":
                 var drawing = CadDrawingLoader.Load(path);
@@ -158,9 +166,30 @@ public static class CadPreviewSource
             default:
                 // Documents of other CAD systems: what they saved as their own picture is what we show
                 // Geometry first, so a document can be turned in the hand; what cannot be read falls back to its own picture
+                if (SolidWorksMeshSource.IsSupported(extension))
+                {
+                    var shape = SolidWorksMeshSource.Load(path);
+                    if (!shape.IsEmpty)
+                        return new CadPreviewContent { Mesh = shape };
+                }
+
                 if (CadMeshSource.IsSupported(extension))
                 {
                     var shape = CadMeshSource.Load(path);
+                    if (!shape.IsEmpty)
+                        return new CadPreviewContent { Mesh = shape };
+                }
+
+                if (InventorMeshSource.IsSupported(extension))
+                {
+                    var shape = InventorMeshSource.Load(path);
+                    if (!shape.IsEmpty)
+                        return new CadPreviewContent { Mesh = shape };
+                }
+
+                if (KompasMeshSource.IsSupported(extension))
+                {
+                    var shape = KompasMeshSource.Load(path);
                     if (!shape.IsEmpty)
                         return new CadPreviewContent { Mesh = shape };
                 }

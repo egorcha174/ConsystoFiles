@@ -28,6 +28,16 @@ public enum MeshFit
     Sphere,
 }
 
+public enum MeshRenderMode
+{
+    Shaded,
+    ShadedWithEdges,
+    Arctic,
+    Technical,
+    XRay,
+    Wireframe,
+}
+
 /// <summary>
 /// Software renderer for meshes: orthographic view, flat shading, z-buffer, optional supersampling, transparent
 /// background. Needs no GPU device and no visual tree, so it works on any thread and under Native AOT.
@@ -42,16 +52,17 @@ public sealed class MeshRasterizer
 
     private float[] depth = [];
     private byte[] shade = [];
+    private Vector3[] sampleNormals = [];
     private byte[] pixels = [];
 
-    public static RasterImage RenderThumbnail(Mesh3D mesh, int width, int height)
+    public static RasterImage RenderThumbnail(Mesh3D mesh, int width, int height, MeshRenderMode mode = MeshRenderMode.Shaded)
     {
-        var image = new MeshRasterizer().RenderFrame(mesh, width, height, MeshView.Home, MeshFit.Tight, supersample: 2);
+        var image = new MeshRasterizer().RenderFrame(mesh, width, height, MeshView.Home, MeshFit.Tight, supersample: 2, mode);
         return new RasterImage(image.Width, image.Height, image.Pixels);
     }
 
     /// <returns>An image over this instance's buffer: valid until the next frame.</returns>
-    public RasterImage RenderFrame(Mesh3D mesh, int width, int height, MeshView view, MeshFit fit, int supersample)
+    public RasterImage RenderFrame(Mesh3D mesh, int width, int height, MeshView view, MeshFit fit, int supersample, MeshRenderMode mode = MeshRenderMode.Shaded)
     {
         width = Math.Max(width, 1);
         height = Math.Max(height, 1);
@@ -68,7 +79,7 @@ public sealed class MeshRasterizer
         int sampleWidth = width * supersample;
         int sampleHeight = height * supersample;
 
-        EnsureBuffers(sampleWidth * sampleHeight, width * height * 4);
+        EnsureBuffers(sampleWidth * sampleHeight, width * height * 4, mode != MeshRenderMode.Shaded);
         Array.Fill(depth, float.NegativeInfinity, 0, sampleWidth * sampleHeight);
         Array.Clear(pixels, 0, width * height * 4);
         var image = new RasterImage(width, height, pixels);
@@ -81,6 +92,7 @@ public sealed class MeshRasterizer
         // Lights are fixed to the camera: a key light from the upper left and a weak fill from the right.
         var key = Vector3.Normalize(new Vector3(-0.35f, 0.55f, 0.75f));
         var fill = Vector3.Normalize(new Vector3(0.6f, -0.1f, 0.8f));
+        bool storeNormals = mode != MeshRenderMode.Shaded;
 
         var vertices = mesh.Vertices;
         for (int i = 0; i + 2 < vertices.Length; i += 3)
@@ -101,14 +113,14 @@ public sealed class MeshRasterizer
             float intensity = 0.28f + 0.62f * Math.Max(0, Vector3.Dot(viewNormal, key)) + 0.18f * Math.Max(0, Vector3.Dot(viewNormal, fill));
             byte faceShade = (byte)Math.Clamp(intensity * 255, 0, 255);
 
-            RasterizeTriangle(projection.Project(a), projection.Project(b), projection.Project(c), faceShade, sampleWidth, sampleHeight);
+            RasterizeTriangle(projection.Project(a), projection.Project(b), projection.Project(c), faceShade, viewNormal, storeNormals, sampleWidth, sampleHeight);
         }
 
-        Resolve(width, height, sampleWidth, supersample);
+        Resolve(width, height, sampleWidth, sampleHeight, supersample, mesh.Radius, mode);
         return image;
     }
 
-    private void EnsureBuffers(int samples, int pixelBytes)
+    private void EnsureBuffers(int samples, int pixelBytes, bool needNormals)
     {
         if (depth.Length < samples)
         {
@@ -116,12 +128,15 @@ public sealed class MeshRasterizer
             shade = new byte[samples];
         }
 
+        if (needNormals && sampleNormals.Length < samples)
+            sampleNormals = new Vector3[samples];
+
         if (pixels.Length != pixelBytes)
             pixels = new byte[pixelBytes];
     }
 
     // Screen coordinates in samples; Z grows towards the viewer.
-    private void RasterizeTriangle(Vector3 p0, Vector3 p1, Vector3 p2, byte faceShade, int width, int height)
+    private void RasterizeTriangle(Vector3 p0, Vector3 p1, Vector3 p2, byte faceShade, Vector3 viewNormal, bool storeNormal, int width, int height)
     {
         float area = Edge(p0, p1, p2.X, p2.Y);
         if (MathF.Abs(area) < 1e-9f)
@@ -170,6 +185,8 @@ public sealed class MeshRasterizer
 
                 depth[index] = z;
                 shade[index] = faceShade;
+                if (storeNormal)
+                    sampleNormals[index] = viewNormal;
             }
         }
     }
@@ -194,25 +211,80 @@ public sealed class MeshRasterizer
     }
 
     // Averages each supersample block; uncovered samples count as transparent, which anti-aliases the silhouette.
-    private void Resolve(int width, int height, int sampleWidth, int supersample)
+    private void Resolve(int width, int height, int sampleWidth, int sampleHeight, int supersample, float modelRadius, MeshRenderMode mode)
     {
         int samples = supersample * supersample;
+        if (mode == MeshRenderMode.Shaded)
+        {
+            for (int y = 0; y < height; y++)
+            {
+                for (int x = 0; x < width; x++)
+                {
+                    int covered = 0;
+                    int shadeSum = 0;
+                    for (int sy = 0; sy < supersample; sy++)
+                    {
+                        int row = (y * supersample + sy) * sampleWidth;
+                        for (int sx = 0; sx < supersample; sx++)
+                        {
+                            int index = row + x * supersample + sx;
+                            if (float.IsNegativeInfinity(depth[index]))
+                                continue;
+                            covered++;
+                            shadeSum += shade[index];
+                        }
+                    }
+
+                    if (covered == 0)
+                        continue;
+
+                    int pixel = (y * width + x) * 4;
+                    float light = shadeSum / (float)samples;
+                    pixels[pixel] = (byte)(BaseColor.Z * light);
+                    pixels[pixel + 1] = (byte)(BaseColor.Y * light);
+                    pixels[pixel + 2] = (byte)(BaseColor.X * light);
+                    pixels[pixel + 3] = (byte)(covered * 255 / samples);
+                }
+            }
+            return;
+        }
+
+        float depthJump = Math.Max(modelRadius * 0.025f, 1e-4f);
+        int aoStep = Math.Max(2, supersample * 2);
+        float aoScale = Math.Max(modelRadius * 0.12f, 1e-3f);
+
         for (int y = 0; y < height; y++)
         {
             for (int x = 0; x < width; x++)
             {
                 int covered = 0;
+                int edgeHits = 0;
                 int shadeSum = 0;
+                float aoSum = 0f;
+
                 for (int sy = 0; sy < supersample; sy++)
                 {
-                    int row = (y * supersample + sy) * sampleWidth;
+                    int iy = y * supersample + sy;
+                    int row = iy * sampleWidth;
                     for (int sx = 0; sx < supersample; sx++)
                     {
-                        int index = row + x * supersample + sx;
-                        if (float.IsNegativeInfinity(depth[index]))
+                        int ix = x * supersample + sx;
+                        int index = row + ix;
+                        float z = depth[index];
+                        if (float.IsNegativeInfinity(z))
                             continue;
+
                         covered++;
                         shadeSum += shade[index];
+
+                        if (mode is MeshRenderMode.ShadedWithEdges or MeshRenderMode.Technical or MeshRenderMode.XRay or MeshRenderMode.Wireframe)
+                        {
+                            if (IsFeatureEdge(ix, iy, z, sampleNormals[index], sampleWidth, sampleHeight, depthJump))
+                                edgeHits++;
+                        }
+
+                        if (mode == MeshRenderMode.Arctic)
+                            aoSum += ComputeSampleAo(ix, iy, z, sampleWidth, sampleHeight, aoStep, aoScale);
                     }
                 }
 
@@ -220,13 +292,120 @@ public sealed class MeshRasterizer
                     continue;
 
                 int pixel = (y * width + x) * 4;
-                float light = shadeSum / (float)samples;
-                pixels[pixel] = (byte)(BaseColor.Z * light);
-                pixels[pixel + 1] = (byte)(BaseColor.Y * light);
-                pixels[pixel + 2] = (byte)(BaseColor.X * light);
-                pixels[pixel + 3] = (byte)(covered * 255 / samples);
+                float covFrac = covered / (float)samples;
+                float edgeFrac = edgeHits / (float)covered;
+
+                switch (mode)
+                {
+                    case MeshRenderMode.ShadedWithEdges:
+                    {
+                        float light = shadeSum / (float)covered;
+                        float r = BaseColor.X * light;
+                        float g = BaseColor.Y * light;
+                        float b = BaseColor.Z * light;
+                        float k = 1f - edgeFrac * 0.85f;
+                        byte a = (byte)(covFrac * 255);
+                        pixels[pixel] = (byte)(b * k * covFrac);
+                        pixels[pixel + 1] = (byte)(g * k * covFrac);
+                        pixels[pixel + 2] = (byte)(r * k * covFrac);
+                        pixels[pixel + 3] = a;
+                        break;
+                    }
+                    case MeshRenderMode.Arctic:
+                    {
+                        float ao = Math.Clamp(aoSum / covered, 0.25f, 1f);
+                        float light = (0.72f + 0.28f * (shadeSum / (255f * covered))) * ao;
+                        byte val = (byte)Math.Clamp(light * 246f * covFrac, 0, 255);
+                        pixels[pixel] = val;
+                        pixels[pixel + 1] = val;
+                        pixels[pixel + 2] = val;
+                        pixels[pixel + 3] = (byte)(covFrac * 255);
+                        break;
+                    }
+                    case MeshRenderMode.Technical:
+                    {
+                        // White paper fill with crisp dark CAD edges
+                        float fillVal = 248f * (1f - edgeFrac * 0.90f);
+                        byte val = (byte)Math.Clamp(fillVal * covFrac, 0, 255);
+                        pixels[pixel] = val;
+                        pixels[pixel + 1] = val;
+                        pixels[pixel + 2] = val;
+                        pixels[pixel + 3] = (byte)(covFrac * 255);
+                        break;
+                    }
+                    case MeshRenderMode.XRay:
+                    {
+                        float alpha = Math.Clamp(0.32f + edgeFrac * 0.62f, 0f, 1f) * covFrac;
+                        float light = shadeSum / (float)covered;
+                        float k = 1f - edgeFrac * 0.85f;
+                        pixels[pixel] = (byte)Math.Clamp(BaseColor.Z * light * k * alpha, 0, 255);
+                        pixels[pixel + 1] = (byte)Math.Clamp(BaseColor.Y * light * k * alpha, 0, 255);
+                        pixels[pixel + 2] = (byte)Math.Clamp(BaseColor.X * light * k * alpha, 0, 255);
+                        pixels[pixel + 3] = (byte)(alpha * 255);
+                        break;
+                    }
+                    case MeshRenderMode.Wireframe:
+                    {
+                        if (edgeHits == 0)
+                            break;
+                        byte a = (byte)Math.Clamp(edgeFrac * covFrac * 255f, 0, 255);
+                        byte c = (byte)(36 * a / 255);
+                        pixels[pixel] = c;
+                        pixels[pixel + 1] = c;
+                        pixels[pixel + 2] = c;
+                        pixels[pixel + 3] = a;
+                        break;
+                    }
+                }
             }
         }
+    }
+
+    private bool IsFeatureEdge(int x, int y, float z, Vector3 n, int width, int height, float depthJump)
+    {
+        if (x + 1 >= width || y + 1 >= height || x == 0 || y == 0)
+            return true;
+
+        int rightIdx = y * width + (x + 1);
+        int downIdx = (y + 1) * width + x;
+        float zr = depth[rightIdx];
+        float zd = depth[downIdx];
+
+        if (float.IsNegativeInfinity(zr) || float.IsNegativeInfinity(zd))
+            return true;
+        if (MathF.Abs(z - zr) > depthJump || MathF.Abs(z - zd) > depthJump)
+            return true;
+
+        return Vector3.Dot(n, sampleNormals[rightIdx]) < 0.90f
+            || Vector3.Dot(n, sampleNormals[downIdx]) < 0.90f;
+    }
+
+    private float ComputeSampleAo(int x, int y, float z, int width, int height, int step, float aoScale)
+    {
+        float occ = 0f;
+        ReadOnlySpan<(int Dx, int Dy)> dirs =
+        [
+            (1, 0), (-1, 0), (0, 1), (0, -1),
+            (1, 1), (-1, 1), (1, -1), (-1, -1),
+        ];
+
+        foreach (var (dx, dy) in dirs)
+        {
+            int nx = x + dx * step;
+            int ny = y + dy * step;
+            if ((uint)nx >= (uint)width || (uint)ny >= (uint)height)
+                continue;
+
+            float nz = depth[ny * width + nx];
+            if (float.IsNegativeInfinity(nz))
+                continue;
+
+            float dz = nz - z;
+            if (dz > 1e-4f && dz < aoScale)
+                occ += dz / aoScale;
+        }
+
+        return 1f - Math.Min(0.70f, occ * 0.22f);
     }
 }
 
