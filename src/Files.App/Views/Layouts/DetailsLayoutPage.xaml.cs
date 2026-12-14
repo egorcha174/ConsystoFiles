@@ -1052,6 +1052,7 @@ namespace Files.App.Views.Layouts
 				8 => FileList.Items.Cast<ListedItem>().Select(x => x.CadMass?.Length ?? 0).Max(), // Consysto fork: Inventor mass column (the book and Inventor columns shift later indexes by five)
 				9 => FileList.Items.Cast<ListedItem>().Select(x => x.CadVersion?.Length ?? 0).Max(), // Consysto fork: program version column
 				10 => FileList.Items.Cast<ListedItem>().Select(x => x.CadPrintTime?.Length ?? 0).Max(), // Consysto fork: print time column
+				11 => FileList.Items.Cast<ListedItem>().Select(x => (x as IGitItem)?.UnmergedGitStatusName?.Length ?? 0).Max(), // git status
 				12 => FileList.Items.Cast<ListedItem>().Select(x => (x as IGitItem)?.GitLastCommitDateHumanized?.Length ?? 0).Max(), // git
 				13 => FileList.Items.Cast<ListedItem>().Select(x => (x as IGitItem)?.GitLastCommitMessage?.Length ?? 0).Max(), // git
 				14 => FileList.Items.Cast<ListedItem>().Select(x => (x as IGitItem)?.GitLastCommitAuthor?.Length ?? 0).Max(), // git
@@ -1119,11 +1120,11 @@ namespace Files.App.Views.Layouts
 
 		private double MeasureColumnEstimate(int columnIndex, int measureItemsCount, int maxItemLength)
 		{
-			// Consysto fork: indexes shifted by three for the extension and book columns
-			if (columnIndex == 18) // sync status
+			// Consysto fork: indexes shifted by eight for the extension, book, and CAD columns
+			if (columnIndex == 24) // sync status
 				return maxItemLength;
 
-			if (columnIndex == 11) // file tag
+			if (columnIndex == 16) // file tag
 				return MeasureTagColumnEstimate(columnIndex);
 
 			return MeasureTextColumnEstimate(columnIndex, measureItemsCount, maxItemLength);
@@ -1131,6 +1132,9 @@ namespace Files.App.Views.Layouts
 
 		private double MeasureTagColumnEstimate(int columnIndex)
 		{
+			if (FileList.ItemsPanelRoot is null)
+				return 0;
+
 			var grids = DependencyObjectHelpers
 				.FindChildren<Grid>(FileList.ItemsPanelRoot)
 				.Where(grid => IsCorrectColumn(grid, columnIndex));
@@ -1139,8 +1143,11 @@ namespace Files.App.Views.Layouts
 			var stackPanels = grids
 				.Select(DependencyObjectHelpers.FindChildren<StackPanel>)
 				.OrderByDescending(sps => sps.Select(sp => DependencyObjectHelpers.FindChildren<TextBlock>(sp).Select(tb => tb.Text.Length).Sum()).Sum())
-				.First()
-				.ToArray();
+				.FirstOrDefault()
+				?.ToArray();
+
+			if (stackPanels is null || stackPanels.Length == 0)
+				return 0;
 
 			var mesuredSize = stackPanels.Select(x =>
 			{
@@ -1157,6 +1164,9 @@ namespace Files.App.Views.Layouts
 
 		private double MeasureTextColumnEstimate(int columnIndex, int measureItemsCount, int maxItemLength)
 		{
+			if (FileList.ItemsPanelRoot is null)
+				return 0;
+
 			var tbs = DependencyObjectHelpers
 				.FindChildren<TextBlock>(FileList.ItemsPanelRoot)
 				.Where(tb => IsCorrectColumn(tb, columnIndex));
