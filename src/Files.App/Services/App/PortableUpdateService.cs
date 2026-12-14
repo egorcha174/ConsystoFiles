@@ -50,6 +50,10 @@ namespace Files.App.Services
 
 		private IReadOnlyList<ConsystoReleaseNotes>? _notes;
 
+		private readonly SemaphoreSlim _checkGate = new(1, 1);
+
+		private bool _isDialogOpen;
+
 		public PortableUpdateService(IApplicationSettingsService settings, IDialogService dialogs)
 		{
 			_settings = settings;
@@ -151,25 +155,33 @@ namespace Files.App.Services
 
 		private async Task OfferUpdateAsync()
 		{
-			if (LatestRelease is not { } release || IsUpdating)
+			if (LatestRelease is not { } release || IsUpdating || _isDialogOpen)
 				return;
 
-			var canInstall = IsInstalledCopy && release.Installer is not null;
-			var asset = IsInstalledCopy ? release.Installer ?? release.Portable : release.Portable ?? release.Installer;
-			var viewModel = new UpdateAvailableDialogViewModel(release, CurrentVersion, IsInstalledCopy, canInstall, GetReleaseNotesAsync);
-
-			switch (await _dialogs.ShowDialogAsync(viewModel))
+			_isDialogOpen = true;
+			try
 			{
-				case DialogResult.Primary when canInstall:
-					await InstallAsync(release, release.Installer!);
-					break;
-				case DialogResult.Primary:
-					await Launcher.LaunchUriAsync(asset?.DownloadUri ?? release.Page);
-					break;
-				case DialogResult.Secondary:
-					_settings.SkippedUpdateVersion = release.Version.ToString();
-					IsUpdateAvailable = false;
-					break;
+				var canInstall = IsInstalledCopy && release.Installer is not null;
+				var asset = IsInstalledCopy ? release.Installer ?? release.Portable : release.Portable ?? release.Installer;
+				var viewModel = new UpdateAvailableDialogViewModel(release, CurrentVersion, IsInstalledCopy, canInstall, GetReleaseNotesAsync);
+
+				switch (await _dialogs.ShowDialogAsync(viewModel))
+				{
+					case DialogResult.Primary when canInstall:
+						await InstallAsync(release, release.Installer!);
+						break;
+					case DialogResult.Primary:
+						await Launcher.LaunchUriAsync(asset?.DownloadUri ?? release.Page);
+						break;
+					case DialogResult.Secondary:
+						_settings.SkippedUpdateVersion = release.Version.ToString();
+						IsUpdateAvailable = false;
+						break;
+				}
+			}
+			finally
+			{
+				_isDialogOpen = false;
 			}
 		}
 
@@ -187,18 +199,26 @@ namespace Files.App.Services
 
 		private async Task<ConsystoReleaseModel?> FindLatestReleaseAsync()
 		{
-			var release = await TryAsync(ReadSiteCatalogAsync, "consysto.pro");
-			if (release is null && TestSite is null)
-				release = await TryAsync(ReadGitHubLatestAsync, "GitHub");
-			if (release is not null)
+			await _checkGate.WaitAsync();
+			try
 			{
-				if (release.Version != LatestRelease?.Version)
-					_notes = null;
+				var release = await TryAsync(ReadSiteCatalogAsync, "consysto.pro");
+				if (release is null && TestSite is null)
+					release = await TryAsync(ReadGitHubLatestAsync, "GitHub");
+				if (release is not null)
+				{
+					if (release.Version != LatestRelease?.Version)
+						_notes = null;
 
-				LatestRelease = release;
+					LatestRelease = release;
+				}
+
+				return release;
 			}
-
-			return release;
+			finally
+			{
+				_checkGate.Release();
+			}
 		}
 
 		private static async Task<T?> TryAsync<T>(Func<Task<T?>> read, string source) where T : class

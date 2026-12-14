@@ -125,6 +125,9 @@ namespace Files.App.Services
 
 		private async Task<bool> DownloadFileAsync(Uri address, string path, ConsystoReleaseAsset setup)
 		{
+			if (setup.Size <= 0)
+				return false;
+
 			UpdateProgress = 0;
 
 			using var response = await DownloadClient.GetAsync(address, HttpCompletionOption.ResponseHeadersRead);
