@@ -460,6 +460,12 @@ namespace Files.App.Services.Settings
 			set => Set(value);
 		}
 
+		public double ThumbnailFontSize
+		{
+			get => Math.Clamp(Get(14d), 10d, 26d);
+			set => Set(Math.Clamp(value, 10d, 26d));
+		}
+
 		protected override void RaiseOnSettingChangedEvent(object sender, SettingChangedEventArgs e)
 		{
 			base.RaiseOnSettingChangedEvent(sender, e);

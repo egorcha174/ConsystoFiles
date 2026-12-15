@@ -607,7 +607,7 @@
 			</Button>
 		</Grid>
 
-		<!--  Compact thumbnail scale control: small/large previews flank a quiet Fluent slider.  -->
+		<!--  Compact thumbnail font and scale controls: placed side-by-side at the right end of the status bar.  -->
 		<StackPanel
 			x:Name="ThumbnailSizeArea"
 			Grid.Column="3"
@@ -617,6 +617,37 @@
 			SizeChanged="Content_SizeChanged"
 			Spacing="6"
 			Visibility="{x:Bind ToVisibility(ShowThumbnailSizeControl), Mode=OneWay}">
+			<TextBlock
+				VerticalAlignment="Center"
+				FontSize="10"
+				Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+				Text="A" />
+			<Slider
+				x:Name="ThumbnailFontSizeSlider"
+				Width="88"
+				Height="24"
+				Padding="0"
+				AutomationProperties.Name="{helpers:ResourceString Name=ConsystoThumbnailFontSize}"
+				Maximum="26"
+				Minimum="10"
+				SnapsTo="Ticks"
+				StepFrequency="2"
+				TickFrequency="2"
+				TickPlacement="None"
+				ToolTipService.ToolTip="{helpers:ResourceString Name=ConsystoThumbnailFontSize}"
+				Value="{x:Bind UserSettingsService.LayoutSettingsService.ThumbnailFontSize, Mode=TwoWay}" />
+			<TextBlock
+				VerticalAlignment="Center"
+				FontSize="15"
+				FontWeight="SemiBold"
+				Foreground="{ThemeResource TextFillColorSecondaryBrush}"
+				Text="A" />
+			<Border
+				Width="1"
+				Height="16"
+				Margin="4,0,4,0"
+				VerticalAlignment="Center"
+				Background="{ThemeResource DividerStrokeColorDefaultBrush}" />
 			<Border
 				Width="9"
 				Height="9"

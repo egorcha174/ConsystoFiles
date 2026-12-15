@@ -22,7 +22,7 @@ namespace Consysto.CadPreview.WinUI;
 /// </summary>
 public static class CadThumbnailRenderer
 {
-    public static async Task<byte[]?> RenderDrawingAsync(Drawing2D drawing, int size, DimensionAnnotationDocument? annotations = null)
+    public static async Task<byte[]?> RenderDrawingAsync(Drawing2D drawing, int size, DimensionAnnotationDocument? annotations = null, double dimensionTextScale = 1.0)
     {
         if (drawing.Bounds.IsEmpty || size < 8)
             return null;
@@ -89,7 +89,8 @@ public static class CadThumbnailRenderer
                     double value = Math.Sqrt(Math.Pow(b[0] - a[0], 2) + Math.Pow(b[1] - a[1], 2)) * (drawing.MillimetersPerUnit ?? 1);
                     string label = dimension.LabelOverride ?? value.ToString("F" + dimension.Style.Precision, CultureInfo.CurrentCulture) + (dimension.Style.ShowUnits ? " mm" : "");
                     var midpoint = (dimA + dimB) / 2;
-                    float textSize = (float)Math.Clamp(dimension.Style.TextHeight * Math.Max(0.55, size / 256d), 5, 12);
+                    double clampedScale = Math.Clamp(dimensionTextScale, 0.5, 2.5);
+                    float textSize = (float)Math.Clamp(dimension.Style.TextHeight * Math.Max(0.55, size / 256d) * clampedScale, 5 * clampedScale, 12 * clampedScale);
                     textSize = Math.Min(textSize, Math.Max(4f, anchorLength / Math.Max(label.Length * 0.68f, 1)));
                     float textWidth = Math.Max(textSize * 2, label.Length * textSize * 0.62f + 4);
                     float textHeight = textSize * 1.45f;

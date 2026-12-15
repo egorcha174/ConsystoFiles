@@ -6000,4 +6000,7 @@
   <data name="ConsystoThumbnailSize" xml:space="preserve">
     <value>Thumbnail size</value>
   </data>
+  <data name="ConsystoThumbnailFontSize" xml:space="preserve">
+    <value>Label and dimension text size</value>
+  </data>
 </root>

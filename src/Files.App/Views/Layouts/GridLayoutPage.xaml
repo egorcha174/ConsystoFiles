@@ -215,9 +215,10 @@
 						<TextBlock
 							x:Name="ItemName"
 							Grid.Column="2"
-							Height="60"
+							Height="{Binding ElementName=PageRoot, Path=GridViewItemLabelHeight, Mode=OneWay}"
 							HorizontalAlignment="Stretch"
 							VerticalAlignment="Stretch"
+							FontSize="{Binding ElementName=PageRoot, Path=GridViewItemFontSize, Mode=OneWay}"
 							Opacity="{x:Bind Opacity, Mode=OneWay}"
 							Text="{x:Bind Name, Mode=OneWay}"
 							TextAlignment="Center"

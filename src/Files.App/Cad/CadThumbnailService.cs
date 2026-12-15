@@ -18,6 +18,7 @@ namespace Files.App.Cad
         private const string CacheVersion = "v2";
 
         private static bool areDimensionsVisible;
+        private static double dimensionTextScale = 1.0;
         private static readonly SemaphoreSlim renderGate = new(Math.Clamp(Environment.ProcessorCount / 2, 1, 2));
 
         private static readonly Lazy<string> cacheDirectory = new(() =>
@@ -42,6 +43,19 @@ namespace Files.App.Cad
 
             areDimensionsVisible = visible;
             DimensionsVisibilityChanged?.Invoke(null, EventArgs.Empty);
+        }
+
+        public static double DimensionTextScale => dimensionTextScale;
+
+        public static void SetDimensionTextScale(double scale)
+        {
+            double clamped = Math.Round(Math.Clamp(scale, 0.5, 2.5), 2);
+            if (Math.Abs(dimensionTextScale - clamped) < 0.005)
+                return;
+
+            dimensionTextScale = clamped;
+            if (areDimensionsVisible)
+                DimensionsVisibilityChanged?.Invoke(null, EventArgs.Empty);
         }
 
         public static bool IsDimensionSupported(string? extension)
@@ -126,7 +140,7 @@ namespace Files.App.Cad
 
                     byte[]? png = content switch
                     {
-                        { Drawing: { } drawingForRender } => await CadThumbnailRenderer.RenderDrawingAsync(drawingForRender, (int)size, renderAnnotations),
+                        { Drawing: { } drawingForRender } => await CadThumbnailRenderer.RenderDrawingAsync(drawingForRender, (int)size, renderAnnotations, dimensionTextScale),
                         { Mesh: { } mesh } => await CadThumbnailRenderer.RenderMeshAsync(mesh, (int)size),
                         { Image: { } image } => await CadThumbnailRenderer.RenderImageAsync(image, (int)size),
                         { Drawn: { Kind: HostDrawnKind.PdfPage } pdf } => await CadThumbnailRenderer.RenderPdfPageAsync(pdf.Path, (int)size),
@@ -157,7 +171,7 @@ namespace Files.App.Cad
                 ? "none"
                 : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
                     JsonSerializer.Serialize(annotations, DimensionAnnotationJsonContext.Default.DimensionAnnotationDocument))));
-            var identity = $"{file.FullName.ToUpperInvariant()}|{file.Length}|{file.LastWriteTimeUtc.Ticks}|{size}|{annotationHash}|{(showDimensions ? 1 : 0)}|{CacheVersion}";
+            var identity = $"{file.FullName.ToUpperInvariant()}|{file.Length}|{file.LastWriteTimeUtc.Ticks}|{size}|{annotationHash}|{(showDimensions ? 1 : 0)}|{dimensionTextScale:F2}|{CacheVersion}";
             return Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(identity)));
         }
     }

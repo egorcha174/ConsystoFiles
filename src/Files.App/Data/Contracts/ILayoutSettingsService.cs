@@ -300,5 +300,10 @@ namespace Files.App.Data.Contracts
 		/// Item size in the Columns View
 		/// </summary>
 		ColumnsViewSizeKind ColumnsViewSize { get; set; }
+
+		/// <summary>
+		/// Consysto fork: font size for Grid View labels and CAD thumbnail dimensions.
+		/// </summary>
+		double ThumbnailFontSize { get; set; }
 	}
 }

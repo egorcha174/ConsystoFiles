@@ -46,6 +46,8 @@ namespace Files.App.Helpers
 				// Grid
 				FolderLayoutModes.GridView when LayoutSettingsService.GridViewSize <= GridViewSizeKind.Small => 96,
 				FolderLayoutModes.GridView when LayoutSettingsService.GridViewSize <= GridViewSizeKind.Large => 128,
+				FolderLayoutModes.GridView when LayoutSettingsService.GridViewSize <= GridViewSizeKind.Ten => 256,
+				FolderLayoutModes.GridView => 512,
 
 				// Consysto fork: gallery thumbnails
 				FolderLayoutModes.GalleryView => 96,
@@ -104,13 +106,13 @@ namespace Files.App.Helpers
 				case GridViewSizeKind.Large:
 					return 220;
 				case GridViewSizeKind.Nine:
-					return 240;
+					return 290;
 				case GridViewSizeKind.Ten:
-					return 260;
+					return 380;
 				case GridViewSizeKind.Eleven:
-					return 280;
+					return 480;
 				case GridViewSizeKind.ExtraLarge:
-					return 300;
+					return 600;
 				default:
 					return 100;
 			}

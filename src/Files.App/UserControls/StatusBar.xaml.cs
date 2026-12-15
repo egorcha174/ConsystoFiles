@@ -28,7 +28,7 @@ namespace Files.App.UserControls
 		private double _lastGitIconWidth = 32d;
 		private double _lastEncodingWidth = 90d;
 		private double _lastEncodingIconWidth = 32d;
-		private const double ThumbnailSizeControlWidth = 156d;
+		private const double ThumbnailSizeControlWidth = 304d;
 
 		private bool _remeasureQueued;
 

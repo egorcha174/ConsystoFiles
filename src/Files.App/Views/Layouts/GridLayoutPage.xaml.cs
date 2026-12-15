@@ -39,6 +39,8 @@ namespace Files.App.Views.Layouts
 			nameof(CardsViewItemNameMaxLines),
 			nameof(CardsViewShowContextualProperty),
 			nameof(InstanceViewModel),
+			nameof(GridViewItemFontSize),
+			nameof(GridViewItemLabelHeight),
 		],
 		[])]
 	public sealed partial class GridLayoutPage : BaseGroupableLayoutPage
@@ -50,7 +52,7 @@ namespace Files.App.Views.Layouts
 		/// size changes, even if the layout size changes (since some layout sizes share the same icon size).
 		/// </summary>
 		private uint currentIconSize;
-		private (FolderLayoutModes? Layout, ListViewSizeKind List, CardsViewSizeKind Cards, GridViewSizeKind Grid)? itemContainerLayout;
+		private (FolderLayoutModes? Layout, ListViewSizeKind List, CardsViewSizeKind Cards, GridViewSizeKind Grid, double FontSize)? itemContainerLayout;
 
 		private volatile bool shouldSetVerticalScrollMode;
 		private int dimensionRefreshGeneration;
@@ -103,6 +105,18 @@ namespace Files.App.Views.Layouts
 		/// </summary>
 		public int GridViewIconSize =>
 			(int)LayoutSizeKindHelper.GetIconSize(IsGalleryLayout ? FolderLayoutModes.GalleryView : FolderLayoutModes.GridView);
+
+		/// <summary>
+		/// Consysto fork: label font size in Grid View.
+		/// </summary>
+		public double GridViewItemFontSize =>
+			LayoutSettingsService.ThumbnailFontSize;
+
+		/// <summary>
+		/// Consysto fork: label height scales with the chosen font size so large captions do not clip.
+		/// </summary>
+		public int GridViewItemLabelHeight =>
+			Math.Max(60, (int)Math.Ceiling(LayoutSettingsService.ThumbnailFontSize * 3.8));
 
 
 
@@ -240,6 +254,7 @@ namespace Files.App.Views.Layouts
 				navArgs.FocusOnNavigation = true;
 
 			base.OnNavigatedTo(eventArgs);
+			CadThumbnailService.SetDimensionTextScale(LayoutSettingsService.ThumbnailFontSize / 14.0);
 			CadThumbnailService.DimensionsVisibilityChanged -= CadThumbnailService_DimensionsVisibilityChanged;
 			CadThumbnailService.DimensionsVisibilityChanged += CadThumbnailService_DimensionsVisibilityChanged;
 
@@ -269,6 +284,7 @@ namespace Files.App.Views.Layouts
 
 		protected override void OnNavigatingFrom(NavigatingCancelEventArgs e)
 		{
+			CadThumbnailService.SetDimensionTextScale(LayoutSettingsService.ThumbnailFontSize / 14.0);
 			CadThumbnailService.DimensionsVisibilityChanged -= CadThumbnailService_DimensionsVisibilityChanged;
 			Interlocked.Increment(ref dimensionRefreshGeneration);
 			base.OnNavigatingFrom(e);
@@ -283,6 +299,7 @@ namespace Files.App.Views.Layouts
 
 		public override void Dispose()
 		{
+			CadThumbnailService.SetDimensionTextScale(LayoutSettingsService.ThumbnailFontSize / 14.0);
 			CadThumbnailService.DimensionsVisibilityChanged -= CadThumbnailService_DimensionsVisibilityChanged;
 			Interlocked.Increment(ref dimensionRefreshGeneration);
 			Bindings.StopTracking();
@@ -367,6 +384,13 @@ namespace Files.App.Views.Layouts
 				SetItemContainerStyle();
 				FolderSettings_IconSizeChanged();
 			}
+			if (e.PropertyName == nameof(ILayoutSettingsService.ThumbnailFontSize))
+			{
+				NotifyPropertyChanged(nameof(GridViewItemFontSize));
+				NotifyPropertyChanged(nameof(GridViewItemLabelHeight));
+				CadThumbnailService.SetDimensionTextScale(LayoutSettingsService.ThumbnailFontSize / 14.0);
+				SetItemContainerStyle();
+			}
 
 			// Restore correct scroll position
 			ContentScroller?.ChangeView(previousHorizontalOffset, previousVerticalOffset, null);
@@ -449,7 +473,7 @@ namespace Files.App.Views.Layouts
 
 		private void SetItemContainerStyle()
 		{
-			var layout = (FolderSettings?.LayoutMode, LayoutSettingsService.ListViewSize, LayoutSettingsService.CardsViewSize, LayoutSettingsService.GridViewSize);
+			var layout = (FolderSettings?.LayoutMode, LayoutSettingsService.ListViewSize, LayoutSettingsService.CardsViewSize, LayoutSettingsService.GridViewSize, LayoutSettingsService.ThumbnailFontSize);
 			if (itemContainerLayout == layout)
 				return;
 

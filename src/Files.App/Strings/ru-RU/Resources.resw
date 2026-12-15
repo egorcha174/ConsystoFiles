@@ -5999,4 +5999,7 @@
   <data name="ConsystoThumbnailSize" xml:space="preserve">
     <value>Размер миниатюр</value>
   </data>
+  <data name="ConsystoThumbnailFontSize" xml:space="preserve">
+    <value>Размер текста надписей и размеров</value>
+  </data>
 </root>
