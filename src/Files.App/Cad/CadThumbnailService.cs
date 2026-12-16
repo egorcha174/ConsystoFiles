@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using Consysto.CadPreview;
 using Consysto.CadPreview.Annotations;
+using Consysto.CadPreview.Nesting;
 using Consysto.CadPreview.WinUI;
 using Microsoft.Extensions.Logging;
 using Windows.Storage;
@@ -171,7 +172,10 @@ namespace Files.App.Cad
                 ? "none"
                 : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(
                     JsonSerializer.Serialize(annotations, DimensionAnnotationJsonContext.Default.DimensionAnnotationDocument))));
-            var identity = $"{file.FullName.ToUpperInvariant()}|{file.Length}|{file.LastWriteTimeUtc.Ticks}|{size}|{annotationHash}|{(showDimensions ? 1 : 0)}|{dimensionTextScale:F2}|{CacheVersion}";
+            string dependencies = file.Extension.Equals(".cnest", StringComparison.OrdinalIgnoreCase)
+                ? NestingPreviewReader.GetDependencyCacheIdentity(file.FullName)
+                : string.Empty;
+            var identity = $"{file.FullName.ToUpperInvariant()}|{file.Length}|{file.LastWriteTimeUtc.Ticks}|{dependencies}|{size}|{annotationHash}|{(showDimensions ? 1 : 0)}|{dimensionTextScale:F2}|{CacheVersion}";
             return Convert.ToHexString(SHA1.HashData(Encoding.UTF8.GetBytes(identity)));
         }
     }

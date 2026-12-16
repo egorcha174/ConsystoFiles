@@ -4,6 +4,7 @@ using Consysto.CadPreview.Fusion;
 using Consysto.CadPreview.Inventor;
 using Consysto.CadPreview.Kompas;
 using Consysto.CadPreview.Mesh;
+using Consysto.CadPreview.Nesting;
 using Consysto.CadPreview.Parasolid;
 using Consysto.CadPreview.Print;
 using Consysto.CadPreview.SolidWorks;
@@ -49,7 +50,7 @@ public enum HostDrawnKind
 
 public static class CadPreviewSource
 {
-    private static readonly string[] DrawingExtensions = [".dxf", ".dwg", ".lxds"];
+    private static readonly string[] DrawingExtensions = [".dxf", ".dwg", ".lxds", ".cnest", ".nsp"];
     private static readonly string[] MeshExtensions = [".stl", ".obj", ".3mf"];
 
     public static bool IsSupported(string? extension)
@@ -131,6 +132,11 @@ public static class CadPreviewSource
             case ".lxds":
                 var lxdsDrawing = LxdsDrawingReader.Load(path);
                 return lxdsDrawing.Primitives.Count > 0 ? new CadPreviewContent { Drawing = lxdsDrawing } : new CadPreviewContent();
+
+            case ".cnest":
+            case ".nsp":
+                var nestingDrawing = NestingPreviewReader.Load(path);
+                return nestingDrawing.Primitives.Count > 0 ? new CadPreviewContent { Drawing = nestingDrawing } : new CadPreviewContent();
 
             case ".dxf":
             case ".dwg":

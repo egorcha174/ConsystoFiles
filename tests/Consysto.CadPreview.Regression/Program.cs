@@ -210,6 +210,259 @@ finally
 	File.Delete(stl);
 }
 
+var nestingTemp = Path.Combine(Path.GetTempPath(), $"consysto-nesting-preview-{Guid.NewGuid():N}");
+Directory.CreateDirectory(nestingTemp);
+try
+{
+    var cnestPath = Path.Combine(nestingTemp, "layout.cnest");
+    File.WriteAllText(cnestPath, """
+        {
+          "Version": 1,
+          "Options": { "SheetWidthMm": 200, "SheetHeightMm": 100, "GapMm": 4, "MarginMm": 0 },
+          "Sources": [
+            {
+              "RelativePath": "embedded://nsp/test",
+              "Sha256": "EMBEDDED",
+              "Quantity": 1,
+              "Material": "Steel",
+              "ThicknessMm": 1,
+              "LayerMap": { "CUT": "Cut" },
+              "EmbeddedName": "square",
+              "EmbeddedElements": [
+                { "Kind": "Line", "Layer": "CUT", "X": 0, "Y": 0, "X2": 10, "Y2": 0 },
+                { "Kind": "Line", "Layer": "CUT", "X": 10, "Y": 0, "X2": 10, "Y2": 20 },
+                { "Kind": "Line", "Layer": "CUT", "X": 10, "Y": 20, "X2": 0, "Y2": 20 },
+                { "Kind": "Line", "Layer": "CUT", "X": 0, "Y": 20, "X2": 0, "Y2": 0 }
+              ]
+            }
+          ],
+          "Sheets": [
+            { "Index": 0, "Placements": [ { "SourceIndex": 0, "Instance": 1, "X": 10, "Y": 20, "Angle": 90, "Mirrored": false } ], "Graphics": [ { "Id": "11111111-1111-1111-1111-111111111111", "Layer": "ENGRAVE", "Kind": "Rectangle", "X1": 40, "Y1": 25, "X2": 20, "Y2": 12, "CornerRadius": 2 } ] }
+          ]
+        }
+        """);
+    Check(Consysto.CadPreview.CadPreviewSource.IsSupported(".cnest"), "Consysto Nesting projects are a supported preview format");
+    var cnestContent = Consysto.CadPreview.CadPreviewSource.Load(cnestPath);
+    Check(cnestContent.Drawing is { Primitives.Count: > 1 }, "embedded .cnest geometry is rendered into a 2D preview");
+    var placedPoints = cnestContent.Drawing!.Primitives.OfType<PolylinePrimitive>()
+        .Where(p => p.Layer == "CUT").SelectMany(p => p.Points).ToArray();
+    Check(Math.Abs(placedPoints.Min(p => p.X) - 10) < 1e-6 && Math.Abs(placedPoints.Max(p => p.X) - 30) < 1e-6
+        && Math.Abs(placedPoints.Min(p => p.Y) - 20) < 1e-6 && Math.Abs(placedPoints.Max(p => p.Y) - 30) < 1e-6,
+        ".cnest placements respect their saved position and rotation");
+    var sheetGraphic = cnestContent.Drawing.Primitives.OfType<PolylinePrimitive>().First(p => p.Layer == "ENGRAVE");
+    Check(sheetGraphic.Points.Length > 10 && cnestContent.Drawing.Layers.Contains("ENGRAVE"),
+        ".cnest sheet graphics preserve rounded corners and layer membership");
+
+    var sourceDxfPath = Path.Combine(nestingTemp, "source.dxf");
+    var sourceDxf = """
+        0
+        SECTION
+        2
+        HEADER
+        9
+        $ACADVER
+        1
+        AC1015
+        9
+        $INSUNITS
+        70
+        4
+        9
+        $DWGCODEPAGE
+        3
+        ANSI_1252
+        0
+        ENDSEC
+        0
+        SECTION
+        2
+        TABLES
+        0
+        TABLE
+        2
+        LAYER
+        70
+        1
+        0
+        LAYER
+        2
+        PROFILE
+        70
+        0
+        62
+        7
+        6
+        CONTINUOUS
+        0
+        ENDTAB
+        0
+        ENDSEC
+        0
+        SECTION
+        2
+        ENTITIES
+        0
+        LINE
+        8
+        PROFILE
+        10
+        0
+        20
+        0
+        30
+        0
+        11
+        20
+        21
+        0
+        31
+        0
+        0
+        LINE
+        8
+        PROFILE
+        10
+        20
+        20
+        0
+        30
+        0
+        11
+        20
+        21
+        10
+        31
+        0
+        0
+        LINE
+        8
+        PROFILE
+        10
+        20
+        20
+        10
+        30
+        0
+        11
+        0
+        21
+        10
+        31
+        0
+        0
+        LINE
+        8
+        PROFILE
+        10
+        0
+        20
+        10
+        30
+        0
+        11
+        0
+        21
+        0
+        31
+        0
+        0
+        ENDSEC
+        0
+        EOF
+        """;
+    File.WriteAllText(sourceDxfPath, sourceDxf);
+    string sourceHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(sourceDxfPath)));
+    var externalCnestPath = Path.Combine(nestingTemp, "external.cnest");
+    File.WriteAllText(externalCnestPath, $$"""
+        {
+          "Version": 1,
+          "Options": { "SheetWidthMm": 100, "SheetHeightMm": 60, "GapMm": 4, "MarginMm": 0 },
+          "Sources": [
+            { "RelativePath": "source.dxf", "Sha256": "{{sourceHash}}", "Quantity": 1,
+              "Material": "Steel", "ThicknessMm": 1, "LayerMap": { "PROFILE": "Cut" } }
+          ],
+          "Sheets": [
+            { "Index": 0, "Placements": [ { "SourceIndex": 0, "Instance": 1, "X": 10, "Y": 15, "Angle": 0 } ] }
+          ]
+        }
+        """);
+    var externalCnest = Consysto.CadPreview.CadPreviewSource.Load(externalCnestPath).Drawing!;
+    Check(externalCnest.Curves.Count == 4 && Math.Abs(externalCnest.Curves.Sum(c => c.Length) - 60) < 1e-6,
+        ".cnest loads referenced DXF geometry and preserves exact cutting lengths");
+    string dependencyBefore = Consysto.CadPreview.Nesting.NestingPreviewReader.GetDependencyCacheIdentity(externalCnestPath);
+    File.WriteAllText(sourceDxfPath, sourceDxf + " ");
+    string dependencyAfter = Consysto.CadPreview.Nesting.NestingPreviewReader.GetDependencyCacheIdentity(externalCnestPath);
+    Check(!string.IsNullOrEmpty(dependencyBefore) && dependencyBefore != dependencyAfter,
+        ".cnest thumbnail cache identity changes when a referenced DXF changes");
+    var inchesDxfPath = Path.Combine(nestingTemp, "source-inches.dxf");
+    var inchesDxf = System.Text.RegularExpressions.Regex.Replace(sourceDxf, @"(\$INSUNITS\s*70\s*)4", "${1}1");
+    File.WriteAllText(inchesDxfPath, inchesDxf);
+    string inchesHash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(inchesDxfPath)));
+    var inchesCnestPath = Path.Combine(nestingTemp, "soft-import.cnest");
+    File.WriteAllText(inchesCnestPath, $$"""
+        {
+          "Version": 1,
+          "Options": { "SheetWidthMm": 1000, "SheetHeightMm": 600, "GapMm": 4, "MarginMm": 0 },
+          "Sources": [
+            { "RelativePath": "source-inches.dxf", "Sha256": "{{inchesHash}}", "Quantity": 1,
+              "Material": "Steel", "ThicknessMm": 1, "LayerMap": { "PROFILE": "Cut" }, "UsedSoftImport": true }
+          ],
+          "Sheets": [
+            { "Index": 0, "Placements": [ { "SourceIndex": 0, "Instance": 1, "X": 10, "Y": 15, "Angle": 0 } ] }
+          ]
+        }
+        """);
+    var inchesPreview = Consysto.CadPreview.CadPreviewSource.Load(inchesCnestPath).Drawing!;
+    Check(Math.Abs(inchesPreview.Curves.Sum(c => c.Length) - 60 * 25.4) < 1e-5,
+        ".cnest soft-import sources use the original millimetre unit conversion");
+    var nspPath = Path.Combine(nestingTemp, "raytools.nsp");
+    File.WriteAllText(nspPath, """
+        <RayToolsProject NormalThickness="1.5" NormalMaterial="Stainless">
+          <NestParam nestDis="5" nestDisBoard="10" />
+          <GroupNode>
+            <PolylineNode>
+              <CommonProperty layer="O" tlayer="1" />
+              <pListAndBulges>
+                <endNode x="-100" y="100" bul="0" />
+                <endNode x="200" y="100" bul="0" />
+                <endNode x="200" y="200" bul="0" />
+                <endNode x="-100" y="200" bul="0" />
+                <endNode x="-100" y="100" bul="0" />
+              </pListAndBulges>
+            </PolylineNode>
+            <PolylineNode>
+              <CommonProperty layer="I" tlayer="8" tlayerb="ENGRAVE" />
+              <pListAndBulges>
+                <endNode x="120" y="120" bul="1" />
+                <endNode x="160" y="120" bul="0" />
+              </pListAndBulges>
+            </PolylineNode>
+            <PolylineNode>
+              <CommonProperty layer="O" tlayer="1" />
+              <pListAndBulges>
+                <endNode x="220" y="220" bul="1" />
+                <endNode x="260" y="220" bul="0" />
+              </pListAndBulges>
+            </PolylineNode>          </GroupNode>
+        </RayToolsProject>
+        """);
+    Check(Consysto.CadPreview.CadPreviewSource.IsSupported(".nsp"), "RayTools NSP projects are a supported preview format");
+    var nspContent = Consysto.CadPreview.CadPreviewSource.Load(nspPath);
+    Check(nspContent.Drawing is { Primitives.Count: > 2 }, "RayTools XML contours are rendered into a 2D preview");
+    Check(nspContent.Drawing!.Primitives.OfType<PolylinePrimitive>().Any(p => p.Layer == "ENGRAVE" && p.Points.Length > 2),
+        "RayTools engraving bulge arcs are tessellated and retain their layer");
+    Check(nspContent.Drawing.Curves.Any(c => c.Shape == CurveShape.Arc && Math.Abs(c.Length - 20 * Math.PI) < 1e-6),
+        "RayTools cutting arcs keep their exact radius-based length for measurement");
+    var normalizedNspPoints = nspContent.Drawing.Primitives.OfType<PolylinePrimitive>()
+        .Where(p => p.Layer == "CUT").SelectMany(p => p.Points).ToArray();
+    Check(Math.Abs(normalizedNspPoints.Min(p => p.X) - 10) < 1e-6
+        && Math.Abs(normalizedNspPoints.Min(p => p.Y) - 10) < 1e-6,
+        "RayTools projects normalize both axes when either axis starts below zero");
+}
+finally
+{
+    Directory.Delete(nestingTemp, recursive: true);
+}
 Console.WriteLine($"PASS: {checks} checks");
 
 foreach (var arg in args)
